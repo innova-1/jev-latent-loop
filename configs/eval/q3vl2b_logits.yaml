@@ -1,0 +1,31 @@
+# Qwen3-VL-2B 的答案位置 logits 读法（与 E1 训练口径一致）
+run_id: q3vl2b-mmmuval-logits
+group: s1-baseline
+
+dataset:
+  adapter: mmmu_jsonl
+  path: /ssd/yanjc/Data/awlt/jsonl/eval_mmmu.jsonl
+
+image:
+  mode: real
+  max_tokens: 0          # 原图，与官方口径一致
+
+prompt:
+  style: fig_letter
+
+model:
+  adapter: hf_vl
+  name: Qwen3-VL-2B-Instruct
+  attn: sdpa
+  device: cuda:0
+
+reading:
+  adapter: logits_letter
+  batch_size: 4
+
+scoring:
+  adapter: letter_match
+
+output:
+  dir: /ssd/yanjc/results/awlt
+  register: false

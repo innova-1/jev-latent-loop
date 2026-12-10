@@ -1,0 +1,44 @@
+# B2 复现：Qwen2.5-VL-3B-Instruct，答案位置 logits 读法，fig_letter 题面。
+# 与旧 eval/eval_logits.py 的 b2-q25vl3b-logits 同口径，用于验证 evalkit 结果一致。
+run_id: evalkit-b2-repro
+group: s1-baseline
+
+dataset:
+  adapter: mmmu_jsonl
+  path: /ssd/yanjc/Data/awlt/jsonl/eval_mmmu.jsonl
+  limit: 0
+  filter: {}
+  shuffle_seed: null
+
+image:
+  mode: real          # real | gray | none
+  max_tokens: 512     # 0 = 原图
+
+prompt:
+  style: fig_letter   # fig | fig_answer | fig_letter | official
+  system: null        # 系统提示词；null = 不发送 system 消息
+  # 以下任一项非 null 即覆盖 style 预设：
+  # body_template: "Question: {question}\nOption:\n{options}"
+  # instruction: "Reply with the option's letter only, no explanation."
+  # answer_suffix: "Answer:"
+
+model:
+  adapter: hf_vl
+  name: Qwen2.5-VL-3B-Instruct
+  lora: null
+  merge: false
+  attn: sdpa
+  device: cuda:0
+  dtype: bfloat16
+
+reading:
+  adapter: logits_letter   # logits_letter | generate
+  batch_size: 8
+
+scoring:
+  adapter: letter_match    # letter_match | regex_letter | official
+
+output:
+  dir: /ssd/yanjc/results/awlt
+  register: false          # 复现用，不写 registry
+  wandb_mode: disabled

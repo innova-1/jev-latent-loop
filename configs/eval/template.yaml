@@ -1,0 +1,48 @@
+# 新评测的最小模板：复制后改 dataset / model / prompt 三段即可。
+run_id: my-eval
+group: s1-baseline
+
+dataset:
+  adapter: mcq_jsonl            # 自己的数据集：见 docs/evalkit.md「扩展」
+  path: /ssd/yanjc/Data/awlt/jsonl/eval_mmmu.jsonl
+  limit: 0                      # 0 = 全部；先跑 32 条件验通路
+  filter: {}                    # 例如 {dataset: scienceqa}
+  shuffle_seed: null            # 整数 = 选项随机重排（位置偏置检验）
+
+image:
+  mode: real
+  max_tokens: 512
+
+prompt:
+  style: fig_letter
+  system: null
+  # 完全自定义题面时，把 style 留作基准，下面按需覆盖：
+  # body_template: "{question}\n\n{options}"
+  # option_format: "{label}. {text}"
+  # option_separator: "\n"
+  # instruction: "Answer with the option's letter from the given choices directly."
+  # instruction_separator: "\n\n"
+  # answer_suffix: ""
+
+model:
+  adapter: hf_vl
+  name: Qwen2.5-VL-3B-Instruct
+  lora: null
+  merge: false
+  attn: sdpa
+  device: cuda:0
+  dtype: bfloat16
+
+reading:
+  adapter: logits_letter
+  batch_size: 8
+  max_new_tokens: 16            # 仅 generate 读法使用
+  greedy: true
+
+scoring:
+  adapter: letter_match
+
+output:
+  dir: /ssd/yanjc/results/awlt
+  register: false
+  wandb_mode: disabled

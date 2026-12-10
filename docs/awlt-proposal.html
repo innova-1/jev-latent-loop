@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AWLT · Attention-Weighted Latent Thinking · Proposal</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a22; --ink:#e7ecf3; --mute:#8a93a3;
+    --accent:#6aa9ff; --accent2:#ffd166; --ok:#60d394; --warn:#ff8a65;
+    --pink:#ff6ac1; --purple:#b78bff; --gold:#ffb347; --line:#242a35;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       font-size:15px;line-height:1.72;}
+  .wrap{max-width:1000px;margin:0 auto;padding:40px 28px 90px;}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:28px;}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:.3px;
+     background:linear-gradient(90deg,var(--accent),var(--purple),var(--gold));
+     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .tagline{color:var(--gold);font-size:15px;margin:6px 0 4px;font-weight:500}
+  .subtitle{color:var(--mute);font-size:13px}
+  h2{font-size:21px;margin:36px 0 10px;color:var(--accent);
+     border-left:3px solid var(--accent);padding-left:12px}
+  h3{font-size:17px;margin:20px 0 6px;color:var(--accent2)}
+  h4{font-size:14.5px;margin:14px 0 4px;color:var(--pink)}
+  .meta{color:var(--mute);font-size:13px}
+  code{background:#1d222c;padding:1px 6px;border-radius:4px;font-size:13px;color:#ffd890}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+      padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.55}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#1b2130;color:var(--accent)}
+  tr:nth-child(even) td{background:#141821}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:14px 18px;margin:12px 0}
+  .card.hl{border-color:#2a4a3a;background:#132018}
+  .card.hero{border-color:#4a3a1a;background:linear-gradient(135deg,#1f1a12,#1a1826)}
+  .card.audit{border-left:4px solid var(--warn);background:#1f1812}
+  .card.fix{border-left:4px solid var(--ok);background:#13201a}
+  .tag{display:inline-block;background:#1f2938;color:var(--accent);
+       border:1px solid #2a3850;border-radius:999px;padding:1px 10px;font-size:12px;margin-right:6px}
+  .tag.ok{color:var(--ok);border-color:#2a4a3a}
+  .tag.warn{color:var(--warn);border-color:#4a2f22}
+  .tag.gold{color:var(--gold);border-color:#4a3a1a}
+  ul,ol{padding-left:20px}
+  li{margin:3px 0}
+  blockquote{border-left:3px solid var(--gold);margin:12px 0;
+             padding:6px 14px;color:#d8dde5;background:#1a1812}
+  .big{font-size:18px;line-height:1.5;font-weight:500;
+       background:linear-gradient(90deg,var(--gold),var(--pink));
+       -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+       margin:12px 0}
+  .ascii{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+         white-space:pre;color:#cfd6e2;background:var(--panel);
+         border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;
+         font-size:12.5px;line-height:1.45}
+  hr{border:none;border-top:1px solid var(--line);margin:22px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>AWLT</h1>
+  <div class="tagline">Attention-Weighted Latent Thinking for Multimodal Decision Models</div>
+  <div class="subtitle">Proposal v5 · 2026-11-17 · 融合 B（统一 attention）+ D（内化 verify）</div>
+</header>
+
+<h2>0 · 一句话</h2>
+<div class="card hero">
+<p class="big">判别式多模态决策应该在每一步 latent thinking 中，由模型自己决定——用多少注意力继续想，用多少注意力回看图。思考和回看不是两个动作，是一个 attention 分配。</p>
+</div>
+
+<h2>1 · 核心贡献</h2>
+
+<div class="card hl">
+<p><strong>Attention-Weighted Latent Thinking（AWLT）</strong> —— 一个针对多模态判别决策的 latent 推理模式：</p>
+<ol>
+  <li><strong>每步思考 = 一个连续 attention 分配</strong>（self-deliberation 和 visual-grounding 的加权混合）</li>
+  <li><strong>视觉 query 由 tentative decision 决定</strong>（判别任务特有，生成式 CoT 无此结构）</li>
+  <li><strong>可调性天然来自 α 的温度</strong>（不用新接口）</li>
+</ol>
+<p>相对现有工作的空位：</p>
+<ul>
+  <li>Coconut 只有 self-attn recurrence，AWLT 加入 candidate-conditioned visual cross-attn</li>
+  <li>VisRef 做无条件 visual refocusing，AWLT 用 tentative decision 作为自适应 query</li>
+  <li>所有已有 adaptive compute 工作在生成式 CoT 上，AWLT 定义判别式决策的 native 迭代</li>
+</ul>
+</div>
+
+<h2>2 · 动机</h2>
+
+<h3>2.1 决策模型的两个失败模式</h3>
+<table>
+<tr><th>失败模式</th><th>JEV / JEMM 现状</th><th>解法</th></tr>
+<tr><td>视觉敏感题答错</td><td>一次 forward 后视觉信息在 latent 里被稀释</td><td>每步 latent 迭代时重新对齐视觉</td></tr>
+<tr><td>多候选相似题答错</td><td>单步 forward 没有候选对比过程</td><td>多步 latent 迭代，用 margin 判断是否 halt</td></tr>
+</table>
+
+<h3>2.2 已知现象的对接</h3>
+<p>NeurIPS 2025 的 "More Thinking, Less Seeing" 发现：多模态模型在多步 latent 推理中<strong>逐步失去对视觉的注意力</strong>，依赖文本 prior 幻觉。</p>
+<p>AWLT 直接针对这个问题——在每一步 latent 迭代中<strong>强制有一个 attention 通路回到视觉</strong>，权重由模型自己学。</p>
+
+<h3>2.3 为什么一个 principle 够用</h3>
+<p>原本考虑三个控制 token（think / verify / halt），审计后发现<strong>架构拼接感重</strong>。观察到：</p>
+<ul>
+  <li>"think" 和 "verify" 的本质区别是 attention 的分配（self vs visual）</li>
+  <li>离散的动作选择 = 连续 attention 权重取极端值</li>
+  <li>把动作连续化，可以减少控制 token、简化训练、同时增加自适应性</li>
+</ul>
+<p>AWLT 把"思考方式"归约为<strong>一个动作：attention 分配</strong>，所有多样性来自权重连续谱。</p>
+
+<h2>3 · 架构</h2>
+
+<h3>3.1 输入格式（字母多选 I/O）</h3>
+<pre>[System]
+You are a multimodal decision model. Output ONLY a single letter.
+
+[User]
+Question: {text}
+Image: &lt;image&gt;
+Options:
+A. {candidate_1}
+B. {candidate_2}
+...
+
+Answer: </pre>
+
+<p>候选分布 = softmax over lm_head 在 {A, B, C, D, ...} token 位置的 logit。</p>
+
+<h3>3.2 AWLT 推理循环</h3>
+<div class="ascii">
+Input
+   │
+   ├──► ViT Encoder (frozen, 1×)
+   │         │
+   │         └──► vit_kv_cache  (K, V 缓存，verify 复用)
+   │
+   ├──► Text Tokenizer
+   │
+   ▼
+Qwen3.5-VL Backbone (frozen + LoRA r=16)
+   │   h_0  (fused multimodal latent)
+   ▼
+╔═══════════════ AWLT Loop (T_max=4) ═══════════════╗
+║                                                   ║
+║  for t in 0..T_max-1:                             ║
+║                                                   ║
+║    # 1. 产生 tentative decision                    ║
+║    logits    = lm_head(h[-1])                     ║
+║    cand_log  = logits[[A, B, C, D, ...]]          ║
+║    tent_dist = softmax(cand_log)                  ║
+║    tent_emb  = Σ_i tent_dist[i] · cand_text_emb[i]║
+║                                                   ║
+║    # 2. 产出 policy：如何分配下一步的注意力          ║
+║    policy    = policy_head(h[-1])  # 3 scalar     ║
+║    α_s, α_v  = softmax([policy[0], policy[1]])    ║
+║    β_halt    = sigmoid(policy[2])                 ║
+║                                                   ║
+║    # 3. 两路并行 attention                         ║
+║    h_self    = self_attn(h[-1], h)                ║
+║    h_visual  = cross_attn(                        ║
+║        query = tent_emb,                          ║
+║        kv    = vit_kv_cache)                      ║
+║                                                   ║
+║    # 4. 加权混合 → 更新 hidden                     ║
+║    h_mix     = α_s · h_self + α_v · h_visual      ║
+║    h         = backbone.step(h, h_mix)            ║
+║                                                   ║
+║    # 5. PonderNet 加权累积                         ║
+║    weighted_p += p_remain · β_halt · tent_dist    ║
+║    p_remain  *= (1 - β_halt)                      ║
+║                                                   ║
+║    # 6. halt 决策                                  ║
+║    if β_halt > τ: break                           ║
+║                                                   ║
+║  # 剩余概率强制 halt                                ║
+║  weighted_p += p_remain · tent_dist               ║
+║                                                   ║
+╚═══════════════════════════════════════════════════╝
+   │
+   ▼
+P(candidate | input)
+</div>
+
+<h3>3.3 组件清单</h3>
+<table>
+<tr><th>组件</th><th>状态</th><th>参数量</th><th>作用</th></tr>
+<tr><td>ViT encoder + projector</td><td>冻结</td><td>复用</td><td>一次 forward 产 features + KV cache</td></tr>
+<tr><td>Qwen3.5-VL 主干</td><td>冻结 + LoRA r=16</td><td>+30M</td><td>latent 循环主体</td></tr>
+<tr><td>lm_head</td><td>冻结 + 2 行新增</td><td>+~16K</td><td>字母 logit + 两个控制 token</td></tr>
+<tr><td><code>&lt;think&gt;</code> <code>&lt;halt&gt;</code> embedding</td><td>新增</td><td>+~16K</td><td>控制 token 的输入侧</td></tr>
+<tr><td><strong>policy_head</strong></td><td><strong>新增</strong></td><td><strong>+10K</strong></td><td><strong>MLP：hidden → [α_s, α_v, β_halt]</strong></td></tr>
+<tr><td><strong>visual cross-attn</strong></td><td><strong>新增</strong></td><td><strong>+10M</strong></td><td><strong>tentative query ↔ vit_kv_cache</strong></td></tr>
+</table>
+<p>总新增可训参数：~40M（相对 7B 可忽略）。</p>
+
+<div class="card audit">
+<span class="tag warn">自审 #1</span> policy_head 只有 3 个标量，容量太小会退化成固定 pattern 吗？<br>
+<strong>反驳</strong>：如果退化，在"视觉敏感 subset"上 α_v 会和"视觉不敏感 subset"相同，ablation 可以直接测出。<br>
+<strong>防御</strong>：policy_head 可以扩成 2 层 MLP（增加表达力，但仍远小于主干）。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #2</span> 每步都做 cross-attn，延迟会不会炸？<br>
+<strong>优化 1</strong>：cross-attn 复用 ViT KV cache，单次成本 ~0.05s（不是完整 forward）<br>
+<strong>优化 2</strong>：推理时如果 α_v &lt; 0.05，直接跳过 cross-attn 计算（连那 0.05s 都省）<br>
+<strong>净效果</strong>：详见 §6 延迟分析
+</div>
+
+<h2>4 · 训练 Pipeline（两阶段）</h2>
+
+<h3>4.1 Stage 1 · Coconut 化（policy_head 不启用）</h3>
+
+<table>
+<tr><th>项</th><th>设置</th></tr>
+<tr><td>目标</td><td>让主干学会 latent 思考 + 字母输出</td></tr>
+<tr><td>Policy</td><td>固定 α_s=1, α_v=0（纯 self-attn 循环）</td></tr>
+<tr><td>数据</td><td>多模态 CoT ~75k + GPT-4o 合成 ~30k + 纯文本 CoT ~50k</td></tr>
+<tr><td>格式</td><td>input → [&lt;think&gt;]×k + &lt;halt&gt; + "A"/"B"/"C"/"D"</td></tr>
+<tr><td>Schedule</td><td>stage-wise k 递增（Coconut 原文做法）</td></tr>
+<tr><td>Loss</td><td>标准 next-token CE</td></tr>
+</table>
+
+<h3>4.2 Stage 2 · AWLT 对齐（policy_head 启用）</h3>
+
+<table>
+<tr><th>项</th><th>设置</th></tr>
+<tr><td>目标</td><td>学 attention 分配 + 自适应 halt</td></tr>
+<tr><td>Policy</td><td>α_s, α_v, β_halt 全部从 policy_head 学</td></tr>
+<tr><td>数据</td><td>JevBench train + BFCL + Mind2Web + 自建视觉对抗子集 + 20% Stage 1 replay</td></tr>
+<tr><td>Loss</td><td>L_cls + β·L_kl + γ·L_pond</td></tr>
+</table>
+
+<h3>4.3 Stage 2 Loss 细节</h3>
+<pre>L_cls  = CE(weighted_p, y_true)                  # 期望加权分类
+L_kl   = KL(halt_distribution || Geometric(λ=0.5))
+L_pond = E[steps]                                 # 步数惩罚
+
+L2 = L_cls + β·L_kl + γ·L_pond
+初始超参：β=0.01, γ=1e-3, λ_prior=0.5（扫 0.3-0.7）</pre>
+
+<div class="card fix">
+<span class="tag fix">相对 DVR v-final 的简化</span>
+<ul>
+  <li>训练阶段：3 阶段 → <strong>2 阶段</strong>（没有 verify 冷启动需要）</li>
+  <li>Loss 项：4 项 → <strong>3 项</strong>（没有 L_verify_reg、没有 L_replay 的硬补丁——replay 自然融入数据 mix）</li>
+  <li>控制 token：3 个 → <strong>2 个</strong>（verify 不是离散 token）</li>
+  <li>没有 heuristic 规则介入（Stage 1.5 的强制 verify 插入消失）</li>
+</ul>
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #3</span> Stage 1 固定 α_v=0，Stage 2 突然启用 α_v，会不会训练震荡？<br>
+<strong>问题</strong>：主干在 Stage 1 完全没见过 cross-attn 产生的 h_visual 信号。Stage 2 一开始 α_v 可能从 0 开始但训练过程中突然上升，造成不稳定。<br>
+<strong>缓解</strong>：Stage 2 开始时强制 α_v=0 的 warm-up（500 step），然后线性放开到自适应。<br>
+<strong>这是训练稳定性 trick，不是架构变化</strong>——保留美学。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #4</span> tent_emb 在训练早期是候选 embedding 的噪声加权，用它做 query 会不会产生垃圾 cross-attn？<br>
+<strong>回应</strong>：Stage 1 结束时 cand_logits 已经比较准确，tent_dist 接近 one-hot。Stage 2 开始时 query 已经是高质量的候选 embedding。<br>
+<strong>防御</strong>：如果训练初期 tent_dist 过于均匀，可以用 argmax 代替期望（但失去可微性）。实践里 soft 期望够用。
+</div>
+
+<h2>5 · 可调思考强度</h2>
+
+<p>三个旋钮，推理时任意组合，无需重训：</p>
+
+<h3>5.1 旋钮 A · halt 阈值 τ</h3>
+<pre>if β_halt > τ: break
+τ 高 → 慢挡，多步思考
+τ 低 → 快挡，接近 1 步出</pre>
+
+<h3>5.2 旋钮 B · attention 温度 T_α</h3>
+<pre>α_s, α_v = softmax([policy[0], policy[1]] / T_α)
+T_α 低 → α 分布极端，倾向纯 self 或纯 visual
+T_α 高 → α 混合均匀，平衡思考</pre>
+
+<h3>5.3 旋钮 C · max_steps budget</h3>
+<pre>硬上限，最多想 K 步
+K=1 → 等同基线 JEV
+K=4 → 完整 AWLT</pre>
+
+<h3>5.4 用户 API</h3>
+<pre>model.generate(
+    input,
+    halt_threshold = 0.6,     # τ
+    attn_temperature = 1.0,   # T_α
+    max_thinking_steps = 4    # K
+)</pre>
+
+<p>所有调节在推理时生效，训练一次。</p>
+
+<h2>6 · 延迟分析</h2>
+
+<h3>6.1 单步成本拆解</h3>
+<table>
+<tr><th>操作</th><th>成本</th></tr>
+<tr><td>backbone 单次增量 forward</td><td>~0.3s（和 JEV 基线相当）</td></tr>
+<tr><td>self_attn 复用主干</td><td>0（主干自带）</td></tr>
+<tr><td>cross_attn to vit_kv_cache</td><td><strong>~0.05s</strong>（单次 matmul，缓存复用）</td></tr>
+<tr><td>policy_head MLP</td><td>~0（可忽略）</td></tr>
+<tr><td>跳过 cross-attn（α_v &lt; 阈值）</td><td>0</td></tr>
+</table>
+
+<h3>6.2 各挡位延迟预期</h3>
+
+<table>
+<tr><th>挡位</th><th>平均步数</th><th>平均 α_v</th><th>延迟（基线 0.3s）</th><th>相对 JEV</th></tr>
+<tr><td>快</td><td>1.1</td><td>0.1</td><td>~0.35s</td><td>+17%</td></tr>
+<tr><td>默认</td><td>1.6</td><td>0.4</td><td>~0.52s</td><td>+73%</td></tr>
+<tr><td>深思</td><td>2.5</td><td>0.6</td><td>~0.83s</td><td>+177%</td></tr>
+</table>
+
+<div class="card audit">
+<span class="tag warn">自审 #5</span> 这些数字是估的，不能作为硬承诺<br>
+<strong>修正</strong>：Proposal 层面只给范围：<br>
+<code>快挡：延迟 &lt; 1.2× 基线</code><br>
+<code>默认挡：延迟 1.5-2× 基线，精度 +2-5pp</code><br>
+<code>深思挡：延迟 2-3× 基线，精度 +4-8pp</code>
+</div>
+
+<h3>6.3 产品定位（诚实版）</h3>
+<blockquote>
+AWLT 不替代 JEV 做高频反射决策。它在"精度敏感的关键决策"场景上开辟新操作点，用适度延迟换显著精度，Pareto 优于"JEV + 慢推理模型"的混合方案。
+</blockquote>
+
+<h2>7 · 实验设计</h2>
+
+<h3>7.1 Benchmark</h3>
+<table>
+<tr><th>Benchmark</th><th>特性</th><th>预期收益</th></tr>
+<tr><td>JevBench (231)</td><td>混合难度</td><td>+2-5 pp</td></tr>
+<tr><td>BFCL（字母化）</td><td>文本工具调用，视觉不敏感</td><td>+1-2 pp（α_v 应低）</td></tr>
+<tr><td>Mind2Web step</td><td>网页截图决策</td><td>+3-6 pp</td></tr>
+<tr><td>VisualWebArena</td><td>复杂多模态决策</td><td>+3-6 pp</td></tr>
+<tr><td><strong>自建视觉对抗子集</strong></td><td><strong>纯文本错、看图对</strong></td><td><strong>+8-12 pp（AWLT 核心战场）</strong></td></tr>
+</table>
+
+<h3>7.2 Ablation（核心）</h3>
+<ol>
+  <li>Baseline：Qwen3.5-VL-7B + 纯决策 SFT</li>
+  <li>固定 α_v=0（退化为 LTD / 纯 Coconut 判别版）</li>
+  <li>固定 α_v=0.5（强制混合，无自适应）</li>
+  <li>固定 α_v=1（强制纯视觉，无 self-think）</li>
+  <li>固定步数=2，policy_head 启用</li>
+  <li>完整 AWLT</li>
+</ol>
+
+<h3>7.3 必跑 baseline</h3>
+<ul>
+  <li><strong>VisRef（移植到判别格式）</strong>——证明 candidate-conditioned query 比 coreset query 好</li>
+  <li><strong>BudgetThinker（移植到判别格式）</strong>——证明 attention-weighted 比 token-budget 好</li>
+  <li><strong>self-consistency ensemble</strong>——证明 AWLT 比简单采样 ensemble 好</li>
+</ul>
+
+<h3>7.4 自建视觉对抗子集</h3>
+<ul>
+  <li>来源：Mind2Web + VisualWebArena</li>
+  <li>筛选：纯文本 Qwen3.5-7B 正确率 &lt; 40%，加图 Qwen3.5-VL 正确率 &gt; 80% 的样本</li>
+  <li>规模：200-500 条</li>
+  <li>贡献：开源作为社区 benchmark</li>
+</ul>
+
+<h3>7.5 核心结果图</h3>
+<ol>
+  <li><strong>Pareto 前沿</strong>：AWLT（扫 τ）vs baseline 单点 vs VisRef vs ensemble</li>
+  <li><strong>α_v 分布 by 题型</strong>：视觉敏感 subset 的 α_v 明显高于视觉不敏感——证明 policy 学到了有意义的分配</li>
+  <li><strong>思考步数 vs 难度</strong>：难题平均步数更多</li>
+  <li><strong>延迟分解</strong>：self_attn 时间 vs cross_attn 时间 vs policy 决策时间</li>
+</ol>
+
+<h2>8 · 顶会录用关键条件</h2>
+
+<div class="card hl">
+<p><strong>硬结论必须成立</strong>，否则论文垮：</p>
+<ol>
+  <li>Ablation 2（α_v=0）在<strong>视觉对抗子集</strong>上明显弱于完整 AWLT → verify 通路必要</li>
+  <li>Ablation 2（α_v=0）在<strong>BFCL 文本子集</strong>上接近完整 AWLT → verify 是按需触发</li>
+  <li>视觉敏感 subset 的学到的 α_v &gt; 视觉不敏感 subset 的 α_v → policy 学到有意义分配</li>
+  <li>相对 VisRef baseline 有可观测提升 → candidate-conditioned 必要</li>
+</ol>
+<p>任何一条不成立，论文的 story 就少一个支柱。</p>
+</div>
+
+<h3>8.1 Fallback（硬结论部分失败）</h3>
+<table>
+<tr><th>失败情形</th><th>Fallback</th></tr>
+<tr><td>#1 失败（α_v 对视觉子集没帮助）</td><td>转 negative insight paper 投 Findings</td></tr>
+<tr><td>#2 失败（文本子集也依赖 α_v）</td><td>Claim 变为"统一的多模态 attention 重分配"，避开"按需"叙事</td></tr>
+<tr><td>#3 失败（policy 退化）</td><td>加强 policy_head 容量，重跑</td></tr>
+<tr><td>#4 失败（VisRef 已经够好）</td><td>叙事降级到"更简洁的架构达成同样效果"</td></tr>
+</table>
+
+<h2>9 · 和 DVR v-final 的变化总结</h2>
+
+<table>
+<tr><th>维度</th><th>DVR v-final</th><th>AWLT</th></tr>
+<tr><td>核心机制</td><td>三个离散控制动作</td><td>一个连续 attention 分配</td></tr>
+<tr><td>控制 token</td><td>3（think / verify / halt）</td><td>2（think / halt）</td></tr>
+<tr><td>训练阶段</td><td>3（含 verify 冷启动）</td><td>2</td></tr>
+<tr><td>Loss 项</td><td>4</td><td>3</td></tr>
+<tr><td>Visual verify 触发</td><td>离散选择，有冷启动风险</td><td>连续权重，无冷启动</td></tr>
+<tr><td>叙事</td><td>"加一个 verify 动作"</td><td>"重新定义 latent thinking step"</td></tr>
+<tr><td>架构美学</td><td>拼接感</td><td>统一</td></tr>
+</table>
+
+<h2>10 · 12 周时间线</h2>
+
+<table>
+<tr><th>周</th><th>任务</th></tr>
+<tr><td>W1</td><td>环境 + 基线复现 + 并行 baseline SFT</td></tr>
+<tr><td>W2</td><td>数据准备 + 自建视觉对抗子集 + VisRef 移植准备</td></tr>
+<tr><td>W3-4</td><td>Stage 1 Coconut 化（α_v=0）</td></tr>
+<tr><td>W5</td><td>Stage 1 评测 + α_v warm-up 调试</td></tr>
+<tr><td>W6-8</td><td>Stage 2 AWLT 对齐</td></tr>
+<tr><td>W9</td><td>全 benchmark + Pareto 扫描</td></tr>
+<tr><td>W10</td><td>核心 ablation（6 组）+ α_v 分布分析</td></tr>
+<tr><td>W11</td><td>VisRef / BudgetThinker baseline 对比</td></tr>
+<tr><td>W12</td><td>写作 + 开源</td></tr>
+</table>
+
+<h2>11 · 顶会录用概率估计</h2>
+
+<div class="card hl">
+<table>
+<tr><th>版本</th><th>概率</th><th>主要风险</th></tr>
+<tr><td>LTD-final（两 token，无 verify）</td><td>25-35%</td><td>原创性不足</td></tr>
+<tr><td>DVR v-final（三 token 离散 verify）</td><td>50-65%</td><td>架构拼接感、verify 冷启动</td></tr>
+<tr><td><strong>AWLT（融合版）</strong></td><td><strong>55-70%</strong></td><td><strong>policy_head 可能退化</strong></td></tr>
+</table>
+<p>AWLT 的概率提升主要来自架构美学和叙事强度。实验风险和 DVR 相当，但工程风险更低（没有冷启动）。</p>
+</div>
+
+<h2>12 · 最后一轮自审</h2>
+
+<div class="card audit">
+<span class="tag warn">自审 #6</span> AWLT 和 Mixture-of-Experts 的区别是什么？<br>
+<strong>问题</strong>：α_s, α_v 像 MoE 的路由权重，审稿人可能说"这就是 2-expert MoE"。<br>
+<strong>回应</strong>：三点差异——<br>
+1. MoE 的 experts 是独立 FFN，AWLT 的两"源"是 self-attn 和 cross-attn（不同 operator）<br>
+2. MoE 一般 top-1 或 top-k 稀疏路由，AWLT 是 dense soft mixing<br>
+3. MoE 路由对任意输入都适用，AWLT 的 cross-attn 必须有 vit_kv_cache（场景特化）
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #7</span> policy_head 和 lm_head 共用 hidden，是否互相干扰？<br>
+<strong>问题</strong>：hidden 要同时编码"候选分布"和"下一步 attention 分配"，可能冲突。<br>
+<strong>回应</strong>：实验里监控两者的学习曲线，如果冲突，让 policy_head 读 h 的某个中间层而不是最后一层。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #8</span> α_v 很大时，h_mix 几乎只有 visual 信号，模型相当于每步重新"看图"——会不会丢失推理累积？<br>
+<strong>回应</strong>：这是 α 应该学到避免的 pathological case。如果训练后发现 α_v 真的塌陷到 1，说明 policy_head 没学好。<br>
+<strong>防御</strong>：加一个 prior：L_prior = -log(α_s · α_v)（鼓励两者都非零）。但这又是补丁，优先不加，看实验。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #9</span> 整个 proposal 的最大风险在哪？<br>
+<strong>排序</strong>：<br>
+1. policy_head 学不动，α_v 对所有题型都一样（最致命）<br>
+2. Stage 1 → Stage 2 切换时训练震荡（可缓解）<br>
+3. 和 VisRef 的实验差异不够显著（可能得到和 VisRef 相近的数字）<br>
+4. 自建视觉对抗子集被审稿人质疑 cherry-picking（可开源回应）<br>
+5. 延迟预期和实测差距（proposal 已改为范围）
+</div>
+
+<h2>13 · 真实状态总结</h2>
+
+<div class="card hero">
+<p>AWLT 是迭代到现在最干净的版本：</p>
+<ul>
+  <li>一个 principle（attention 分配）推出所有机制</li>
+  <li>两个控制 token，两阶段训练</li>
+  <li>可调性天然来自权重温度</li>
+  <li>和 "More Thinking, Less Seeing" 的已知问题形成对话</li>
+  <li>保留 LTD 的所有核心贡献（判别决策、多模态、可调）</li>
+</ul>
+<p>剩下的不确定性在实验阶段无法消除：policy_head 到底能不能学到有意义的 α 分配。这是必须赌的。</p>
+</div>
+
+<hr>
+<p class="meta">AWLT Proposal v5 · 融合 B（统一 attention）+ D（内化 verify）· 9 条自审附带防御预案 · 进入实施阶段。</p>
+
+</div>
+</body>
+</html>

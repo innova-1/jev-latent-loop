@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LTD · 可调思考强度的决策模型 · 研究报告</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a22; --ink:#e7ecf3; --mute:#8a93a3;
+    --accent:#6aa9ff; --accent2:#ffd166; --ok:#60d394; --warn:#ff8a65;
+    --pink:#ff6ac1; --purple:#b78bff; --gold:#ffb347; --line:#242a35;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       font-size:15px;line-height:1.72;}
+  .wrap{max-width:1000px;margin:0 auto;padding:40px 28px 90px;}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:30px;}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:.3px;
+     background:linear-gradient(90deg,var(--accent),var(--purple),var(--pink));
+     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .tagline{color:var(--gold);font-size:16px;margin:8px 0 4px;font-weight:500}
+  .subtitle{color:var(--mute);font-size:13px}
+  h2{font-size:22px;margin:40px 0 12px;color:var(--accent);
+     border-left:3px solid var(--accent);padding-left:12px}
+  h3{font-size:17px;margin:22px 0 8px;color:var(--accent2)}
+  h4{font-size:14.5px;margin:14px 0 4px;color:var(--pink)}
+  .meta{color:var(--mute);font-size:13px}
+  code{background:#1d222c;padding:1px 6px;border-radius:4px;font-size:13px;color:#ffd890}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+      padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.55}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#1b2130;color:var(--accent)}
+  tr:nth-child(even) td{background:#141821}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:14px 18px;margin:12px 0}
+  .card.hero{border-color:#4a3a1a;background:linear-gradient(135deg,#1f1a12,#1a1826)}
+  .card.hl{border-color:#2a4a3a;background:#132018}
+  .card.pink{border-color:#4a2a3a;background:#1f1522}
+  .tag{display:inline-block;background:#1f2938;color:var(--accent);
+       border:1px solid #2a3850;border-radius:999px;padding:1px 10px;font-size:12px;margin-right:6px}
+  .tag.ok{color:var(--ok);border-color:#2a4a3a}
+  .tag.warn{color:var(--warn);border-color:#4a2f22}
+  .tag.gold{color:var(--gold);border-color:#4a3a1a}
+  ul,ol{padding-left:20px}
+  li{margin:3px 0}
+  blockquote{border-left:3px solid var(--gold);margin:12px 0;
+             padding:6px 14px;color:#d8dde5;background:#1a1812}
+  .ascii{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+         white-space:pre;color:#cfd6e2;background:var(--panel);
+         border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;
+         font-size:12.5px;line-height:1.45}
+  .big-quote{font-size:19px;line-height:1.5;font-weight:500;
+             background:linear-gradient(90deg,var(--gold),var(--pink));
+             -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+             margin:12px 0}
+  .pareto{font-family:ui-monospace,monospace;background:var(--panel);
+          border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0;
+          font-size:12.5px;color:#cfd6e2;white-space:pre;overflow-x:auto}
+  .toc{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+       padding:14px 20px;font-size:14px;margin-bottom:24px}
+  hr{border:none;border-top:1px solid var(--line);margin:24px 0}
+  .pillrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .pill{padding:6px 14px;border-radius:8px;font-size:13px;border:1px solid var(--line);
+        background:#1a1e26}
+  .pill.a{color:var(--accent)}
+  .pill.b{color:var(--gold)}
+  .pill.c{color:var(--pink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Latent Thinking Decision</h1>
+  <div class="tagline">一个模型，三挡变速 —— 可调思考强度的多模态决策模型</div>
+  <div class="subtitle">研究报告 · 2026-11-10</div>
+</header>
+
+<div class="toc">
+<strong>目录</strong>
+<ol>
+  <li>核心卖点：Dial-a-Thought</li>
+  <li>问题：为什么现有决策模型需要变速</li>
+  <li>方案：二元控制 + 可调 halting</li>
+  <li>可调思考强度的三种实现方式</li>
+  <li>精度-延迟 Pareto 前沿</li>
+  <li>训练：让模型"知道自己有多少预算"</li>
+  <li>完整架构与两阶段训练</li>
+  <li>实验计划</li>
+  <li>和同期工作的位置</li>
+  <li>商业与学术价值</li>
+</ol>
+</div>
+
+<h2>1 · 核心卖点：Dial-a-Thought</h2>
+
+<div class="card hero">
+<p class="big-quote">LTD 不是"更精确的 JEV"，也不是"更快的 o1"——它是一个能在推理时滑动调节思考强度的决策模型。</p>
+<p>低强度 → 和 JEV 同速（0.3s，System 1 反射式决策）<br>
+中强度 → +5pp 精度，+50% 延迟（System 1.5）<br>
+高强度 → +8pp 精度，~3× 延迟（接近 System 2）</p>
+<p><strong>同一套权重。调节无需重训。用户按场景切挡。</strong></p>
+</div>
+
+<h2>2 · 为什么现有决策模型需要变速</h2>
+
+<h3>2.1 当前格局：二选一</h3>
+
+<table>
+<tr><th>类别</th><th>代表</th><th>中位延迟</th><th>精度</th><th>问题</th></tr>
+<tr><td>System 1 · 反射</td><td>Jev / JEMM / Decision 3.0</td><td>0.3s</td><td>85-93%</td><td>精度被单步表征锁死</td></tr>
+<tr><td>System 2 · 深思</td><td>o1 / R1 / Claude Thinking</td><td>5-30s</td><td>95%+</td><td>Agent 高频场景完全不能用</td></tr>
+</table>
+
+<p><strong>中间地带是空的。</strong> Agent 的真实工作负载是：</p>
+<ul>
+  <li>80% 简单决策（翻页、选明显候选）—— 需要 System 1 速度</li>
+  <li>15% 中等决策（多个候选相似）—— 需要稍微想一下</li>
+  <li>5% 关键决策（错一步 trajectory 全废）—— 需要深度思考</li>
+</ul>
+<p>现实是开发者要么全部用 JEV（关键决策翻车），要么全部用 Thinking Model（整个 Agent 慢 10 倍）。<strong>没有一个模型能让用户按决策难度动态变速</strong>。</p>
+
+<h3>2.2 这个空缺值得填吗</h3>
+<div class="card hl">
+<strong>值得，而且窗口期清晰。</strong>
+<ul>
+  <li>JEV 生态 2026-09 才成形（JEMM、Decision 3.0、Intern-Decision、Jev-Omni 全在 Q4 开源）</li>
+  <li>o1/R1 的 Agent 落地还在摸索</li>
+  <li>没有工作在"决策模型 + 自适应思考"这个交叉点</li>
+  <li>工业需求真实存在——每个做 Agent 的团队都踩过这个坑</li>
+</ul>
+</div>
+
+<h2>3 · 方案：二元控制 + 可调 halting</h2>
+
+<h3>3.1 最小架构</h3>
+<div class="pillrow">
+  <span class="pill a">二元控制 token</span>
+  <span class="pill a">Coconut 隐空间思考</span>
+  <span class="pill a">PonderNet 自适应 halting</span>
+  <span class="pill a">字母多选统一 I/O</span>
+</div>
+
+<p>词表加两个 token：</p>
+<table>
+<tr><th>Token</th><th>动作</th></tr>
+<tr><td><code>&lt;think&gt;</code></td><td>在 latent 里再思考一步</td></tr>
+<tr><td><code>&lt;halt&gt;</code></td><td>停，输出候选字母的 logit</td></tr>
+</table>
+
+<h3>3.2 推理循环</h3>
+<div class="ascii">
+输入：System 提示 + Question + Options(A-X) + Image + "Answer: "
+   │
+   ▼
+Qwen3.5-VL-7B Backbone (frozen + LoRA)
+   │
+   ▼
+┌─── Latent Thinking Loop ───┐
+│                            │
+│  loop:                     │
+│    算 p_halt = sigmoid(...) │
+│    算 p_cand = softmax(字母 logit)
+│                            │
+│    if halt_condition:      │
+│       → 出候选分布         │
+│    else:                   │
+│       → h = backbone.step(h, &lt;think&gt;)
+│                            │
+└────────────────────────────┘
+</div>
+
+<h3>3.3 一个 trick：候选分布的实现</h3>
+<p>所有候选统一改写为字母多选格式：</p>
+<pre>Options:
+A. search_web
+B. read_file
+C. execute_code
+D. ask_user
+
+Answer: </pre>
+<p>模型在 "Answer:" 位置输出 token logit，softmax 只取 {A, B, C, D} 四个 token 的 logit。<strong>候选分布 = 这 4 个 logit 的 softmax</strong>。工具名、URL、网页元素 ID 都当字符串放在上下文里，模型只需要输出一个字母。</p>
+<p>这意味着：候选数任意、无需新 head、Stage 1/Stage 2 架构完全连续、兼容 lm-evaluation-harness。</p>
+
+<h2>4 · 可调思考强度的三种实现</h2>
+
+<p><strong>关键事实：所有三种调节方式都不需要重训。</strong>训完一次模型，推理时任意组合调整。</p>
+
+<h3>4.0 halt token 和可调性的关系（重要前置）</h3>
+<div class="card pink">
+<p><strong>halt token 本身不等于可调性</strong>。可调性来自"连续的 halt 信号 + 可变的使用策略"。halt token 的作用只是<strong>产生这个信号</strong>——它和架构统一性、可解释性有关，但不是可调性的充分或必要条件（Sonata 式外挂 MLP 也能产信号）。</p>
+<p>LTD 选择 halt token 的真正价值是：</p>
+<ul>
+  <li>复用 lm_head，不加任何新参数</li>
+  <li>训练时和 <code>&lt;think&gt;</code> 对称，架构优雅</li>
+  <li>trajectory 外显可解释（可打印 <code>[&lt;think&gt;,&lt;think&gt;,&lt;halt&gt;]</code>）</li>
+</ul>
+<p>而可调性来自下面三种对<strong>信号的使用策略</strong>。三者完全独立，可以任意组合。</p>
+</div>
+
+<h3>4.1 信号本身：halt token 怎么产生 p_halt</h3>
+<p>每一步循环结束，backbone 在当前位置的 hidden 过 lm_head，取两个 token 的 logit 做二选一 softmax：</p>
+<pre>logit_think = lm_head(h[-1])[&lt;think&gt;]
+logit_halt  = lm_head(h[-1])[&lt;halt&gt;]
+
+p_halt = sigmoid(logit_halt - logit_think)   # ∈ (0, 1)</pre>
+<p>所有调节都是在这个连续的 <code>p_halt</code> 身上做文章。</p>
+
+<h3>4.2 方式 A · 调阈值 τ（改判定边界）</h3>
+<pre>if p_halt &gt; τ:
+    halt
+else:
+    append &lt;think&gt;, continue
+
+τ = 0.1  →  几乎总是 halt → 退化为 JEV（1.0-1.2 步）
+τ = 0.5  →  默认行为（1.5-2 步）
+τ = 0.9  →  极难满足 halt → 跑满 T_max（3-4 步）</pre>
+<p><strong>改的是判定规则，不是模型本身</strong>。模型权重完全不动。</p>
+
+<h3>4.3 方式 B · 调温度 T（改分布形状）</h3>
+<pre>p_halt = sigmoid((logit_halt - logit_think) / T)
+
+T &lt; 1  →  差异被放大，p_halt 更接近 0 或 1（决策更锐利）
+T = 1  →  原始分布
+T &gt; 1  →  差异被压平，p_halt 更接近 0.5（倾向继续想）</pre>
+<p><strong>和阈值的区别</strong>：温度改<strong>分布形状</strong>，阈值改<strong>判定边界</strong>。两个独立可叠加。</p>
+
+<h3>4.4 方式 C · 调 budget（硬上限）</h3>
+<pre>for t in range(max_thinking_steps):   # ← 用户传入
+    ...
+    if sample(p_halt) == halt or t == max_thinking_steps - 1:
+        break
+
+max_thinking_steps = 1  →  等同 JEV（最多想 1 步）
+max_thinking_steps = 4  →  完整 LTD
+max_thinking_steps = ∞  →  完全由 halt token 自主决定</pre>
+<p><strong>和 halt 信号无关</strong>——就算模型想继续，到上限强制停。</p>
+
+<h3>4.5 三个旋钮在代码里的组合位置</h3>
+<pre>def ltd_forward(input, τ=0.5, T=1.0, max_steps=4):
+    h = backbone(input)
+    accumulated_p = 0
+    p_remain = 1
+
+    for t in range(max_steps):                    # 方式 C：budget
+        logits = lm_head(h[-1])
+
+        # 方式 B：温度缩放
+        p_halt = sigmoid(
+            (logits[HALT] - logits[THINK]) / T)
+
+        cand_logits = logits[[A, B, C, D]]
+        p_cand = softmax(cand_logits)
+
+        # PonderNet 加权累积
+        accumulated_p += p_remain * p_halt * p_cand
+        p_remain *= (1 - p_halt)
+
+        # 方式 A：阈值决策
+        if p_halt &gt; τ:
+            break
+
+        h = backbone.step(h, emb(THINK))
+
+    accumulated_p += p_remain * p_cand            # 剩余
+    return accumulated_p</pre>
+
+<h3>4.6 训练 vs 推理：旋钮为什么能在推理时切换</h3>
+<div class="card hl">
+<p><strong>训练时三个旋钮都不参与</strong>——用的是 PonderNet 的期望加权 loss：</p>
+<pre>loss = Σ_t  p_remain(t) · p_halt(t) · CE(cand_t, y_true)</pre>
+<p>每一步的 cls 输出按"到这步才停"的概率加权求和。这样<strong>训练目标是"期望正确"</strong>，模型无论想几步 loss 都良好定义。</p>
+<p><strong>推理时才用硬阈值 τ / 温度 T / budget</strong>。这就是为什么训一次能推理时自由调：训练的是"期望正确"的能力，推理的策略只是如何实现这个期望。</p>
+</div>
+
+<h3>4.7 用户 API 示例</h3>
+<pre>model.generate(
+    input,
+    max_thinking_steps = 4,   # 硬上限（budget）
+    halt_threshold = 0.6,     # 软控制（τ）
+    halt_temperature = 1.0    # 决策锐度（T）
+)</pre>
+<p>类比：OpenAI 的 <code>reasoning_effort</code>、Anthropic 的 <code>extended_thinking</code>、DeepSeek 的 <code>thinking_budget</code>——但 LTD 在<strong>短输出判别任务</strong>上实现了同样的用户接口，这是前面几家都没做的。</p>
+
+<h2>5 · 精度-延迟 Pareto 前沿</h2>
+
+<h3>5.1 预期曲线（基于机制推算）</h3>
+
+<div class="pareto">精度 (%)
+   │
+92 │                                      ●  τ=0.9（深思，~3.5 步）
+   │                                 ╱
+91 │                            ●──╯      τ=0.7
+   │                       ╱
+90 │                  ●──╯                τ=0.5（默认，~1.8 步）
+   │             ╱
+89 │        ●──╯                          τ=0.3
+   │   ╱
+87 │ ●                                    τ=0.1（~1.1 步，接近 JEV）
+   │
+86 │ ●  基线 JEMM / d3-flash（1 步）
+   │
+   └─────────────────────────────────────▶ 中位延迟 (s)
+   0.3    0.4     0.5    0.6    0.8    1.0
+</div>
+
+<h3>5.2 单一模型跨越两个生态位</h3>
+<div class="card pink">
+<p>这张 Pareto 图是 LTD 最有力的卖点。<strong>同一个权重</strong>可以在任意一点工作——这是 JEMM / Decision 3.0 做不到的，也是 o1 / Claude Thinking 做不到的。</p>
+<p>工业落地上这意味着：</p>
+<ul>
+  <li>部署一次，满足从"实时路由"到"关键决策"全部场景</li>
+  <li>服务侧按 QPS / 优先级动态切挡，资源利用率更高</li>
+  <li>A/B 测试新精度点不用训新模型，调个参数就行</li>
+</ul>
+</div>
+
+<h2>6 · 训练：让模型"知道自己有多少预算"</h2>
+
+<p>基础方案是训一个 halt head，推理时调。更强的方案是<strong>训练时就见过多种 budget</strong>：</p>
+
+<h3>6.1 Budget-aware Training</h3>
+<pre># 每个 batch 随机采样 budget
+budget = random.choice([1, 2, 3, 4])
+
+# 把 budget 作为特殊 token 加到 input 开头
+input = f"&lt;budget={budget}&gt;" + system_prompt + question + ...
+
+# 训练时限制最大思考步数不超过 budget
+# loss 不变（PonderNet 加权期望 + 分类 CE）</pre>
+
+<p>推理时用户传入 <code>&lt;budget=K&gt;</code>，模型学到的是"<strong>在给定预算内尽量把每步想得更密</strong>"——不是硬截断，而是软适配。</p>
+
+<h3>6.2 为什么这个 trick 很关键</h3>
+<ul>
+  <li>硬截断 (max_steps=1) 的模型：被迫 1 步出，但没训练过"1 步要密集思考"，精度会掉</li>
+  <li>Budget-aware 模型：知道 budget=1 时该怎么把事情做好，掉得少</li>
+  <li>这是 LTD 真正有可能做出"低档也不差"的关键</li>
+</ul>
+
+<h2>7 · 完整架构与两阶段训练</h2>
+
+<h3>7.1 底座</h3>
+<p><strong>Qwen3.5-VL-7B</strong>——通用多模态底座，和 JEMM 同源好对比，CoT 能力未被决策任务特化。</p>
+
+<h3>7.2 Stage 1 · Coconut 化微调</h3>
+<table>
+<tr><th>项</th><th>设置</th></tr>
+<tr><td>目标</td><td>学会在 latent 里思考，输出字母 token</td></tr>
+<tr><td>数据</td><td>多模态多选 CoT ~75k + 合成 JevBench 多选 ~30k + 纯文本多选 CoT ~50k</td></tr>
+<tr><td>格式</td><td>input → [&lt;think&gt;]×k + &lt;halt&gt; + "A"/"B"/"C"/"D"</td></tr>
+<tr><td>Loss</td><td>标准 next-token CE</td></tr>
+<tr><td>Schedule</td><td>stage-wise k 递增（Coconut 原文做法）</td></tr>
+</table>
+
+<h3>7.3 Stage 2 · PonderNet 对齐 + Budget-aware</h3>
+<table>
+<tr><th>项</th><th>设置</th></tr>
+<tr><td>目标</td><td>自适应 halting，加权期望输出，budget 感知</td></tr>
+<tr><td>数据</td><td>JevBench train、BFCL 字母化、Mind2Web 字母化 + 20% Stage 1 replay</td></tr>
+<tr><td>Budget 采样</td><td>每 batch 随机 budget ∈ {1,2,3,4,∞}</td></tr>
+<tr><td>Loss</td><td>L_cls + β·L_kl + γ·L_pond + δ·L_replay</td></tr>
+</table>
+
+<h2>8 · 实验计划</h2>
+
+<h3>8.1 72 小时最小闭环（Day 0）</h3>
+<div class="card hl">
+<ul>
+  <li>Qwen3.5-7B（纯文本先行）</li>
+  <li>CommonsenseQA 1k 训 / 200 测</li>
+  <li>2 × A100 × 3 天</li>
+  <li><strong>验证点</strong>：精度 ≥ 基线 few-shot CoT -3pp；halt 不塌陷；难题步数 &gt; 简单题步数；<strong>Pareto 曲线不是扁的</strong>（调 τ 应该看到精度-延迟变化）</li>
+</ul>
+</div>
+
+<h3>8.2 10 周主实验</h3>
+<table>
+<tr><th>周</th><th>任务</th></tr>
+<tr><td>W1-2</td><td>基线、数据准备、自建 Qwen3.5-VL-7B SFT baseline（并行）</td></tr>
+<tr><td>W3-5</td><td>Stage 1 Coconut 化</td></tr>
+<tr><td>W6-7</td><td>Stage 2 + Budget-aware</td></tr>
+<tr><td>W8</td><td>完整 benchmark + <strong>Pareto 前沿扫描</strong>（τ ∈ [0.1, 0.9]，10 个点）</td></tr>
+<tr><td>W9</td><td>Ablation：budget-aware vs 普通 PonderNet、固定步数对照</td></tr>
+<tr><td>W10</td><td>论文 + 开源</td></tr>
+</table>
+
+<h3>8.3 评测指标</h3>
+<ul>
+  <li><strong>精度</strong>：JevBench、BFCL、Mind2Web（每个 benchmark 跑多个 τ 点）</li>
+  <li><strong>延迟</strong>：中位、P95、P99</li>
+  <li><strong>Pareto</strong>：精度-延迟曲线对比 baseline SFT 和 CoT model</li>
+  <li><strong>Calibration</strong>：ECE，看 PonderNet ensemble 是否改善置信度</li>
+  <li><strong>Budget 一致性</strong>：传入 budget=K 时，实际思考步数是否 ≤ K</li>
+  <li><strong>难度-步数相关性</strong>：按题目难度分组的平均步数曲线</li>
+</ul>
+
+<h2>9 · 和同期工作的位置</h2>
+
+<table>
+<tr><th>工作</th><th>特点</th><th>LTD 的差异</th></tr>
+<tr><td>JEMM / Decision 3.0 / Jev</td><td>快但精度封顶</td><td>LTD 低挡等价于它们，中高挡精度更高</td></tr>
+<tr><td>o1 / R1 / Claude Thinking</td><td>精度高但慢且不可调</td><td>LTD 高挡接近它们但快得多；低挡退化为 JEV</td></tr>
+<tr><td>Coconut</td><td>隐空间思考机制</td><td>LTD 把它用到判别决策上，加了 halting</td></tr>
+<tr><td>Sonata / ITT</td><td>生成式 LLM 上的 adaptive thinking</td><td>LTD 专注判别决策，加 budget-aware</td></tr>
+<tr><td>PonderNet</td><td>halting 机制祖师爷</td><td>LTD 把 token 作为控制，复用 lm_head，增加可调节性</td></tr>
+</table>
+
+<h2>10 · 商业与学术价值</h2>
+
+<h3>10.1 商业价值</h3>
+<div class="card hl">
+<ul>
+  <li><strong>Agent 开发者的痛点直接命中</strong>：不用部署两个模型做"快决策 + 慢决策"</li>
+  <li><strong>成本弹性</strong>：服务商可以根据 SLA 和算力按请求切挡</li>
+  <li><strong>可替换性强</strong>：现有 JEV / JEMM 用户可以无痛升级（低挡就是 JEV 兼容模式）</li>
+  <li><strong>对 Agent 大厂有吸引力</strong>：OpenAI / Anthropic / 字节这类有大量 Agent 流量的公司，变速能力能大幅优化整体延迟</li>
+</ul>
+</div>
+
+<h3>10.2 学术价值</h3>
+<ul>
+  <li><strong>定义新品类</strong>："System 1.5"——在反射和深思之间的决策模型</li>
+  <li><strong>组合实证</strong>：首次把 Coconut + PonderNet + budget-aware 组合到多模态判别决策上</li>
+  <li><strong>可解释</strong>：思考轨迹（<code>&lt;think&gt;</code> 次数）是外显的，可以分析难题分布</li>
+  <li><strong>叙事新颖</strong>：Pareto 曲线作为主结果图，比单点精度数字更有力</li>
+</ul>
+
+<h3>10.3 论文候选标题</h3>
+<ul>
+  <li>"Dial-a-Thought: Adjustable Latent Reasoning for Multimodal Decision Models"</li>
+  <li>"Beyond Reflex: Budget-Aware Latent Thinking for Decision Models"</li>
+  <li>"LTD: A Unified Model Spanning System 1 and System 1.5 for Multimodal Agent Decisions"</li>
+</ul>
+
+<h2>11 · 一句话收尾</h2>
+<div class="card hero">
+<p class="big-quote">LTD 的真正创新不是"比 JEV 更准"，而是"在 JEV 和 Thinking Model 之间开辟中间生态位，并让用户用一个旋钮滑过去"。</p>
+<p>精度提升是副产品，<strong>可调性才是产品</strong>。</p>
+</div>
+
+<hr>
+<p class="meta">研究报告完 · 建议：先跑 72 小时验证（重点看 Pareto 曲线是否非平），通过后进入 10 周主实验。核心叙事是"可调性"，所有实验设计都应围绕 Pareto 前沿组织，而不是单点精度对比。</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PPLT · Prefill-Parallel Latent Thinking · Proposal</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a22; --ink:#e7ecf3; --mute:#8a93a3;
+    --accent:#6aa9ff; --accent2:#ffd166; --ok:#60d394; --warn:#ff8a65;
+    --pink:#ff6ac1; --purple:#b78bff; --gold:#ffb347; --line:#242a35;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       font-size:15px;line-height:1.72;}
+  .wrap{max-width:1000px;margin:0 auto;padding:40px 28px 90px;}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:28px;}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:.3px;
+     background:linear-gradient(90deg,var(--accent),var(--purple),var(--gold));
+     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .tagline{color:var(--gold);font-size:15px;margin:6px 0 4px;font-weight:500}
+  .subtitle{color:var(--mute);font-size:13px}
+  h2{font-size:21px;margin:36px 0 10px;color:var(--accent);
+     border-left:3px solid var(--accent);padding-left:12px}
+  h3{font-size:17px;margin:20px 0 6px;color:var(--accent2)}
+  h4{font-size:14.5px;margin:14px 0 4px;color:var(--pink)}
+  .meta{color:var(--mute);font-size:13px}
+  code{background:#1d222c;padding:1px 6px;border-radius:4px;font-size:13px;color:#ffd890}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+      padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.55}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#1b2130;color:var(--accent)}
+  tr:nth-child(even) td{background:#141821}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:14px 18px;margin:12px 0}
+  .card.hl{border-color:#2a4a3a;background:#132018}
+  .card.hero{border-color:#4a3a1a;background:linear-gradient(135deg,#1f1a12,#1a1826)}
+  .card.audit{border-left:4px solid var(--warn);background:#1f1812}
+  .card.fix{border-left:4px solid var(--ok);background:#13201a}
+  .tag{display:inline-block;background:#1f2938;color:var(--accent);
+       border:1px solid #2a3850;border-radius:999px;padding:1px 10px;font-size:12px;margin-right:6px}
+  .tag.ok{color:var(--ok);border-color:#2a4a3a}
+  .tag.warn{color:var(--warn);border-color:#4a2f22}
+  ul,ol{padding-left:20px}
+  li{margin:3px 0}
+  blockquote{border-left:3px solid var(--gold);margin:12px 0;
+             padding:6px 14px;color:#d8dde5;background:#1a1812}
+  .big{font-size:18px;line-height:1.5;font-weight:500;
+       background:linear-gradient(90deg,var(--gold),var(--pink));
+       -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+       margin:12px 0}
+  .ascii{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+         white-space:pre;color:#cfd6e2;background:var(--panel);
+         border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;
+         font-size:12.5px;line-height:1.45}
+  hr{border:none;border-top:1px solid var(--line);margin:22px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>PPLT</h1>
+  <div class="tagline">Prefill-Parallel Latent Thinking for Multimodal Decision Models</div>
+  <div class="subtitle">Proposal v6 · 2026-11-19 · 路径 A：放弃深度 recurrence，拥抱 prefill 并行</div>
+</header>
+
+<h2>0 · 一句话</h2>
+<div class="card hero">
+<p class="big">判别式多模态决策不需要深度 latent recurrence——在 prefill 阶段塞入 K 个 thinking slot，用学到的 attention 分配决定如何在这些 slot 上思考与回看视觉，一次 forward 完成所有工作。</p>
+</div>
+
+<h2>1 · 核心贡献</h2>
+
+<div class="card hl">
+<p><strong>Prefill-Parallel Latent Thinking (PPLT)</strong>：</p>
+<ol>
+  <li><strong>K 个 thinking slot 全部塞进 prefill</strong>——一次 forward 并行完成，不做跨 forward 的递归</li>
+  <li><strong>Slot-level attention 分配</strong>：每个 slot 位置通过学到的权重在 self-think vs visual-grounding 之间选择</li>
+  <li><strong>候选分布由 slot 上的 attention selection 产出</strong>：不是只用最后一个 hidden，而是 learned-weighted sum</li>
+  <li><strong>延迟 ≈ 单次 forward</strong>：K 个 slot 的边际成本几乎为零（prefill 并行）</li>
+</ol>
+<p>相对现有工作的空位：</p>
+<ul>
+  <li>Pause tokens / filler tokens：只做"塞 token"，PPLT 加入可学的 slot-wise attention 分配</li>
+  <li>Coconut / AWLT：深度 recurrence，PPLT 证明这不必要（对判别决策）</li>
+  <li>VisRef：生成式 CoT 的无条件 refocusing，PPLT 做 prefill 阶段的 candidate-conditioned slot verify</li>
+</ul>
+</div>
+
+<h2>2 · 动机</h2>
+
+<h3>2.1 决策模型的延迟-精度困境</h3>
+<p>Jev / JEMM / Decision 3.0 单步直出，延迟 0.3s，精度封顶。要提升精度就得多步思考，但多步思考意味着：</p>
+<ul>
+  <li>Coconut / AWLT 式深度 recurrence：K 次串行 forward，延迟 K×</li>
+  <li>离散 CoT：数百 token 串行 decode，延迟数十倍</li>
+</ul>
+<p>两种方法都丢掉了决策模型的核心卖点——**低延迟**。</p>
+
+<h3>2.2 关键观察</h3>
+<p>判别式决策任务和开放式推理的不同：</p>
+<ul>
+  <li>输出是**封闭候选集**（A/B/C/D），不是长序列</li>
+  <li>任务复杂度上限有限（选项之间的辨析）</li>
+  <li>视觉信息在 input 阶段已完整提供</li>
+</ul>
+
+<p><strong>假设</strong>：这类任务不需要"深度 L×K 层"的推理，<strong>K 个额外工作记忆位置</strong>就够用。Pause tokens 已经在小规模上验证过这一点——pause 不加深度，加的是"工作内存"。PPLT 系统化这个思路到多模态决策场景。</p>
+
+<h3>2.3 这是一个 falsifiable claim</h3>
+<p>PPLT 的核心实验必须回答：</p>
+<blockquote>对多模态判别决策任务，prefill 并行思考（K 个 slot）能否在精度上匹配深度 recurrence（K 步跨 forward），同时把延迟降到单次 forward 水平？</blockquote>
+<p>这是一个可证伪的科学问题，不是工程改进。实验结果直接决定 claim 成立与否。</p>
+
+<h2>3 · 架构</h2>
+
+<h3>3.1 输入格式</h3>
+<pre>[System]
+You are a multimodal decision model. Think in the slots then answer.
+
+[User]
+Question: {text}
+Image: &lt;image&gt;
+Options:
+A. {candidate_1}
+B. {candidate_2}
+...
+
+[Thinking]  &lt;slot&gt; &lt;slot&gt; ... &lt;slot&gt;   ← K 个思考位
+
+[Answer] </pre>
+
+<p>K 固定（训练时和推理时一致）。推荐 K=4。每个 <code>&lt;slot&gt;</code> 是一个特殊 token。</p>
+
+<h3>3.2 PPLT 推理（一次 forward）</h3>
+
+<div class="ascii">
+Input + K 个 &lt;slot&gt; + "Answer:"  一次性 prefill
+   │
+   ├──► ViT (frozen, 1×)   ──► vit_kv_cache
+   │
+   ▼
+Qwen3.5-VL Backbone (frozen + LoRA)
+   │
+   │  一次完整 forward，得到所有位置的 hidden
+   │  特别关注：
+   │    h_slot_1, h_slot_2, ..., h_slot_K  (K 个 slot 位置)
+   │    h_answer                             ("Answer:" 后的位置)
+   │
+   ▼
+┌─── Post-hoc Attention Selection ───────┐
+│                                        │
+│ # 在 K 个 slot 的 hidden 上做 attention  │
+│ # 以 h_answer 为 query                  │
+│                                        │
+│ attn_weights = softmax(                │
+│     Q · [h_slot_1, ..., h_slot_K]^T    │
+│ )  # [K]                               │
+│                                        │
+│ # 加权组合 slot hidden                   │
+│ h_final = Σ attn_weights[i] · h_slot_i │
+│                                        │
+│ # 可选：candidate-conditioned verify   │
+│ if visual_score &gt; threshold:           │
+│     tent = soft_cand(h_final)          │
+│     v = cross_attn(tent, vit_kv_cache) │
+│     h_final = h_final + v              │
+│                                        │
+└────────────────────────────────────────┘
+   │
+   ▼
+P(candidate) = softmax(lm_head(h_final)[[A,B,C,D]])
+</div>
+
+<h3>3.3 和 AWLT 的核心差异</h3>
+
+<table>
+<tr><th>维度</th><th>AWLT（路径原版）</th><th>PPLT（路径 A）</th></tr>
+<tr><td>Thinking 实现</td><td>K 次跨 forward recurrence</td><td>K 个 slot 一次 prefill</td></tr>
+<tr><td>深度</td><td>K × L 等效层数</td><td>L 层 + K 个工作位置</td></tr>
+<tr><td>延迟</td><td>K × 单步延迟</td><td>≈ 单次 forward</td></tr>
+<tr><td>Attention 分配</td><td>每步 online α 决策</td><td>Prefill 内 slot 间 attention</td></tr>
+<tr><td>Halt 机制</td><td>Online β_halt 早停</td><td>无需 halt，K 固定</td></tr>
+<tr><td>可调思考强度</td><td>τ 旋钮（推理时）</td><td>K 旋钮（部署多个 K 版本）</td></tr>
+<tr><td>Verify 时机</td><td>每步可选</td><td>Post-hoc 单次</td></tr>
+<tr><td>工程兼容性</td><td>需定制 decode loop</td><td>vLLM / SGLang 原生支持</td></tr>
+</table>
+
+<h3>3.4 组件清单</h3>
+<table>
+<tr><th>组件</th><th>状态</th><th>参数量</th></tr>
+<tr><td>ViT + projector</td><td>冻结</td><td>复用</td></tr>
+<tr><td>Qwen3.5-VL 主干</td><td>冻结 + LoRA r=16</td><td>+30M</td></tr>
+<tr><td>lm_head</td><td>冻结 + 新增 slot token 行</td><td>+~16K</td></tr>
+<tr><td><code>&lt;slot&gt;</code> embedding</td><td>新增</td><td>+~8K</td></tr>
+<tr><td><strong>selection head</strong></td><td><strong>新增</strong></td><td><strong>+~5M</strong></td></tr>
+<tr><td><strong>visual verify cross-attn</strong></td><td><strong>新增（可选）</strong></td><td><strong>+10M</strong></td></tr>
+</table>
+
+<p>总新增可训参数 ~45M，相对 7B 可忽略。</p>
+
+<div class="card audit">
+<span class="tag warn">自审 #1</span> Selection head 的输入是什么？<br>
+<strong>设计</strong>：以 "Answer:" 之后位置的 hidden 作为 query，K 个 slot hidden 作为 key/value，做一次 cross-attention。输出 K 维 attention weights 加权 slot hidden 作为 h_final。<br>
+<strong>参数量</strong>：Q/K/V projection + attention mechanism ≈ 5M。<br>
+<strong>可解释性</strong>：attn_weights 可以直接打印——"模型用了哪个 slot 的思考结果"。
+</div>
+
+<h2>4 · 训练</h2>
+
+<h3>4.1 单阶段训练（相对 AWLT 的最大简化）</h3>
+
+<table>
+<tr><th>项</th><th>设置</th></tr>
+<tr><td>目标</td><td>学会利用 K 个 slot 做 prefill-time 思考 + 输出字母</td></tr>
+<tr><td>数据</td><td>多模态多选 CoT ~75k + GPT-4o 合成 ~30k + 纯文本多选 ~50k + 决策数据 ~30k</td></tr>
+<tr><td>格式</td><td>Input + [&lt;slot&gt;]×K + "Answer: " + "A/B/C/D"</td></tr>
+<tr><td>Loss</td><td>L_cls = CE(prediction, true_answer)</td></tr>
+</table>
+
+<p><strong>关键</strong>：训练时 K 固定，slot token 不参与 loss 计算（它们没有 ground truth 内容）——loss 只在 "Answer:" 位置的 answer token 上计算。</p>
+
+<h3>4.2 为什么是单阶段</h3>
+
+<p>相对 AWLT 的三阶段简化：</p>
+<ul>
+  <li>没有 Coconut 化阶段——不需要学 CoT → latent 压缩</li>
+  <li>没有 verify 冷启动阶段——verify 可选且独立训</li>
+  <li>没有 DVR 对齐阶段——attention selection 和主 loss 联合训</li>
+</ul>
+
+<p><strong>原因</strong>：PPLT 没有跨 forward 递归，所以不需要"逐步替换 CoT 为 latent"的 schedule。Slot 从一开始就是不含监督的占位符，模型通过主任务自然学会利用它们。</p>
+
+<div class="card audit">
+<span class="tag warn">自审 #2</span> Slot 真能学到有意义的中间思考吗？<br>
+<strong>问题</strong>：Slot token 没有直接监督，怎么保证模型"在 slot 位置真的在思考"而不是只是浪费 K 个位置？<br>
+<strong>证据</strong>：Pause tokens 论文（Goyal 2024）已证明无监督 pause 能提升精度，说明模型能自然利用这些位置做工作内存。<br>
+<strong>验证</strong>：实验里对比 K=0, 1, 2, 4, 8 的精度，如果随 K 上升而精度上升，证明 slot 被有效利用。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #3</span> 单阶段训练会不会训练不动？<br>
+<strong>问题</strong>：K 个 slot + selection head + cross-attn 同时从零训，可能联合优化难。<br>
+<strong>防御</strong>：selection head 可以用温和 warmup（前 1k step 固定 attn_weights = uniform，让 slot 先学会表达，再放开 selection）。<br>
+<strong>参数共享</strong>：所有 slot 共用 embedding，不是 K 个独立 token。减少冷启动表面积。
+</div>
+
+<h3>4.3 Visual verify 的训练（可选）</h3>
+<p>Verify 通路默认关闭。启用时作为独立模块，和主通路通过 gate 融合：</p>
+<pre>h_final = h_selected + σ(g) · verify_feat
+其中 g 是一个 scalar gate，由 h_selected 预测
+训练时 g 可以从小开始 warmup</pre>
+
+<div class="card fix">
+<span class="tag fix">相对 AWLT 的简化</span>
+<ul>
+  <li>训练阶段：2 → <strong>1</strong></li>
+  <li>Loss 项：3 → <strong>1</strong>（只需 L_cls，PonderNet 加权期望不需要——因为 K 固定）</li>
+  <li>控制 token：2 → <strong>1</strong>（只需 <code>&lt;slot&gt;</code>，不需要 <code>&lt;halt&gt;</code>）</li>
+  <li>训练速度：K× 加速（享受 prefill 并行红利）</li>
+</ul>
+</div>
+
+<h2>5 · 可调思考强度</h2>
+
+<p>PPLT 的可调方式和 AWLT 不同——不是推理时调旋钮，而是<strong>部署时选 K</strong>：</p>
+
+<table>
+<tr><th>部署版本</th><th>K</th><th>延迟（基线 0.3s）</th><th>预期精度</th></tr>
+<tr><td>PPLT-fast</td><td>0</td><td>~0.30s（基线）</td><td>基线</td></tr>
+<tr><td>PPLT-standard</td><td>2</td><td>~0.32s</td><td>+2-4 pp</td></tr>
+<tr><td>PPLT-deep</td><td>4</td><td>~0.35s</td><td>+3-6 pp</td></tr>
+<tr><td>PPLT-ultra</td><td>8</td><td>~0.40s</td><td>+4-8 pp</td></tr>
+</table>
+
+<div class="card audit">
+<span class="tag warn">自审 #4</span> 部署多个 K 版本太重，不能动态调？<br>
+<strong>替代方案 A</strong>：训练时 K=8（最大），推理时根据需要截断前 K' 个 slot。但这需要训练时**见过不同 K**——改为随机采样 K ∈ {1,2,4,8}。<br>
+<strong>替代方案 B</strong>：单一 K，不同用户用同一 K，接受"固定延迟"。<br>
+<strong>推荐</strong>：方案 A，训练时见多种 K，推理时随意切。
+</div>
+
+<div class="card fix">
+<span class="tag fix">修正 #4</span> 训练时 K 随机采样<br>
+每个 batch 从 {1, 2, 4, 8} 随机采 K。Slot embedding 共享，模型学到"<strong>K 可变</strong>"的能力。推理时任意 K 都能用，无需多个模型。
+</div>
+
+<h2>6 · 延迟分析</h2>
+
+<h3>6.1 单次推理成本拆解</h3>
+
+<table>
+<tr><th>操作</th><th>成本</th><th>并行化</th></tr>
+<tr><td>ViT forward</td><td>~0.05s</td><td>一次性</td></tr>
+<tr><td>Backbone prefill (input + K slot + answer)</td><td>~0.3s</td><td>K 不显著增加延迟</td></tr>
+<tr><td>Selection head</td><td>~0.001s</td><td>-</td></tr>
+<tr><td>Verify cross-attn（可选）</td><td>~0.05s</td><td>-</td></tr>
+<tr><td>lm_head 投影</td><td>~0.001s</td><td>-</td></tr>
+<tr><td>Decode "Answer:" 后的字母</td><td>~0.01s（单 token）</td><td>-</td></tr>
+</table>
+
+<h3>6.2 K 的影响几乎可忽略</h3>
+<p>Prefill 的延迟由**最长序列**决定。K 从 0 增加到 8，序列长度只增加 8 个 token——在典型 2K-4K 的多模态上下文里，**边际延迟 &lt; 5%**。</p>
+
+<h3>6.3 对比 AWLT</h3>
+
+<table>
+<tr><th>方案</th><th>深度 K 步</th><th>延迟</th></tr>
+<tr><td>AWLT K=4</td><td>4 次串行 forward</td><td>~1.2s</td></tr>
+<tr><td>PPLT K=4</td><td>1 次 prefill</td><td>~0.35s</td></tr>
+<tr><td><strong>延迟节省</strong></td><td>-</td><td><strong>3.4×</strong></td></tr>
+</table>
+
+<h3>6.4 产品定位</h3>
+<div class="card hl">
+<p><strong>PPLT 不需要退让产品定位</strong>——它的延迟真的接近 JEV 基线。</p>
+<p>可以直接 claim：</p>
+<blockquote>PPLT is a drop-in replacement for JEV-class decision models, delivering adaptive compute benefits at near-zero latency overhead.</blockquote>
+<p>这和 AWLT 的"换延迟换精度"叙事完全不同——PPLT 是**几乎白给的精度提升**。</p>
+</div>
+
+<h2>7 · 实验设计</h2>
+
+<h3>7.1 Benchmark</h3>
+<table>
+<tr><th>Benchmark</th><th>预期提升</th></tr>
+<tr><td>JevBench (231)</td><td>+2-5 pp</td></tr>
+<tr><td>BFCL（字母化）</td><td>+1-3 pp</td></tr>
+<tr><td>Mind2Web step</td><td>+3-6 pp</td></tr>
+<tr><td>VisualWebArena</td><td>+3-5 pp</td></tr>
+<tr><td>自建视觉对抗子集</td><td>+5-10 pp（verify 启用时）</td></tr>
+</table>
+
+<h3>7.2 核心 Ablation</h3>
+<ol>
+  <li>Baseline：Qwen3.5-VL-7B + 纯决策 SFT（无 slot）</li>
+  <li>K=0 与 baseline 一致性验证（sanity check）</li>
+  <li>K=1, 2, 4, 8 精度曲线</li>
+  <li>K=4 但 selection head 替换为"只用最后一个 slot"（Pause tokens 复现）</li>
+  <li>K=4 selection head 换为 uniform average</li>
+  <li>K=4 完整 PPLT（selection head 可学）</li>
+  <li>K=4 + verify 启用</li>
+  <li>K=4 + random slot order（打乱 slot 位置顺序，验证位置是否重要）</li>
+</ol>
+
+<div class="card audit">
+<span class="tag warn">自审 #5</span> Ablation 必须成立的硬结论<br>
+<strong>硬结论 1</strong>：K&gt;0 比 K=0 显著好（slot 有用）<br>
+<strong>硬结论 2</strong>：完整 PPLT 比"只用最后一个 slot"好（selection head 有用）<br>
+<strong>硬结论 3</strong>：完整 PPLT 比 "uniform average" 好（attention 分配有意义）<br>
+<strong>硬结论 4</strong>：verify 在视觉对抗子集上明显有效<br>
+<br>
+<strong>如果硬结论 1 失败</strong>：这篇论文不成立，slot 没用。<br>
+<strong>如果硬结论 2 失败</strong>：Pause tokens 等价，论文贡献降级为"我们验证了 pause 在多模态决策上也 work"。<br>
+<strong>如果硬结论 3 失败</strong>：selection head 没必要，降级同上。<br>
+<strong>如果硬结论 4 失败</strong>：verify 去掉，论文变成"纯 slot-based adaptive compute"，仍可投稿但 claim 收窄。
+</div>
+
+<h3>7.3 关键对比 baseline</h3>
+<ul>
+  <li><strong>AWLT</strong>（我们自己训的深度 recurrence 版本）——证明 PPLT 精度不显著低于 AWLT<br>
+  <em>关键对比</em>：如果 PPLT 精度 ≥ AWLT -1pp，而延迟是 1/3，完胜</li>
+  <li><strong>Pause tokens</strong>（Goyal 2024）移植到判别决策——证明 slot selection 好于单纯 pause</li>
+  <li><strong>CCoT</strong>（contemplation tokens）——证明 PPLT 的 selection head 比固定数量 contemplation 好</li>
+  <li><strong>Self-consistency</strong>（采样 K 次取多数）——证明 PPLT 比简单 ensemble 便宜</li>
+</ul>
+
+<h3>7.4 最震撼的那张图</h3>
+<p><strong>Latency-Accuracy Pareto</strong>：</p>
+<pre>精度
+  ▲
+  │                  • AWLT K=4 (slow)
+  │             • PPLT K=8
+  │        • PPLT K=4         ← 这里是 PPLT 甜点
+  │     • PPLT K=2
+  │  • PPLT K=1
+  │ • Baseline / PPLT K=0
+  │
+  └─────────────────────────────▶ 延迟
+</pre>
+<p>如果 PPLT 曲线在 AWLT 单点的左上方（更快 + 更准或相当），论文接收无悬念。</p>
+
+<h2>8 · 相对现有工作的位置</h2>
+
+<table>
+<tr><th>工作</th><th>核心差异</th></tr>
+<tr><td>Pause Tokens (Goyal 2024)</td><td>PPLT 加 selection head + verify；专注多模态判别决策</td></tr>
+<tr><td>CCoT (Cheng 2024)</td><td>生成式长 CoT 的 contemplation；PPLT 判别短输出</td></tr>
+<tr><td>Coconut / AWLT</td><td>深度 recurrence；PPLT 证明不必要</td></tr>
+<tr><td>VisRef / ViMoD</td><td>生成式 visual refocusing；PPLT 判别格式 + prefill 并行</td></tr>
+<tr><td>JEV / JEMM / Decision 3.0</td><td>PPLT 以几乎零延迟代价提升精度</td></tr>
+<tr><td>Self-Consistency</td><td>PPLT 是 one-shot，不是 K 次采样</td></tr>
+</table>
+
+<h2>9 · 12 周时间线</h2>
+
+<table>
+<tr><th>周</th><th>任务</th></tr>
+<tr><td>W1</td><td>环境 + 基线复现 + Pause tokens 复现</td></tr>
+<tr><td>W2</td><td>数据准备 + 自建视觉对抗子集 + 多 K 采样 pipeline</td></tr>
+<tr><td>W3-5</td><td>PPLT 主训（单阶段，4-8 卡 × 3 周）</td></tr>
+<tr><td>W6</td><td>K 消融（K ∈ {0,1,2,4,8}）</td></tr>
+<tr><td>W7</td><td>Verify 启用 + visual-sensitive 子集评测</td></tr>
+<tr><td>W8</td><td>Pareto 曲线扫描 + 对比 AWLT baseline（如果精度跑得通，并行训一个 AWLT）</td></tr>
+<tr><td>W9</td><td>Core ablation（8 组）</td></tr>
+<tr><td>W10</td><td>Pause tokens / CCoT / Self-Consistency baseline 对比</td></tr>
+<tr><td>W11</td><td>延迟 benchmark + vLLM 集成演示</td></tr>
+<tr><td>W12</td><td>写作 + 开源</td></tr>
+</table>
+
+<h2>10 · 顶会录用预估</h2>
+
+<div class="card hl">
+<p>相对之前所有版本：</p>
+<table>
+<tr><th>版本</th><th>概率</th><th>核心叙事</th></tr>
+<tr><td>LTD-final</td><td>25-35%</td><td>组合创新</td></tr>
+<tr><td>DVR v-final</td><td>50-65%</td><td>三动作 decide-verify-refine</td></tr>
+<tr><td>AWLT</td><td>55-70%</td><td>Attention 分配统一机制</td></tr>
+<tr><td><strong>PPLT</strong></td><td><strong>60-75%</strong></td><td><strong>"深度 recurrence 不必要" 的 falsifiable claim + 工程友好</strong></td></tr>
+</table>
+
+<p>PPLT 优势：</p>
+<ul>
+  <li><strong>延迟卖点真实</strong>：几乎零延迟增加</li>
+  <li><strong>工程落地友好</strong>：vLLM 原生支持，不改 decode loop</li>
+  <li><strong>Claim 可证伪</strong>：K 消融直接测试核心假设</li>
+  <li><strong>叙事反直觉</strong>：审稿人看到"深度 recurrence 不必要"会好奇</li>
+</ul>
+
+<p>PPLT 风险：</p>
+<ul>
+  <li>如果精度明显低于 AWLT，"不必要"的 claim 就倒了</li>
+  <li>Pause tokens 已经做过类似的事，差异化要讲清</li>
+  <li>Selection head 可能学不动，退化为 uniform average</li>
+</ul>
+</div>
+
+<h2>11 · 和 AWLT 的最终对比</h2>
+
+<div class="card hero">
+<p>PPLT 相对 AWLT：</p>
+<ul>
+  <li>训练阶段：2 → <strong>1</strong></li>
+  <li>Loss 项：3 → <strong>1</strong></li>
+  <li>控制 token：2 → <strong>1</strong></li>
+  <li>延迟：1.5-3× 基线 → <strong>~1× 基线</strong></li>
+  <li>工程兼容性：定制 decode → <strong>vLLM 原生</strong></li>
+  <li>训练速度：K× 慢 → <strong>和常规 SFT 同速</strong></li>
+  <li>叙事：机制创新 → <strong>反直觉的 falsifiable claim</strong></li>
+</ul>
+<p>代价：失去 Coconut 式深度 recurrence 的学术血统。接受"深度推理对多模态决策不必要"作为核心结论。</p>
+</div>
+
+<h2>12 · 最后一轮自审</h2>
+
+<div class="card audit">
+<span class="tag warn">自审 #6</span> PPLT 本质上就是 Pause tokens + attention selection head，够创新吗？<br>
+<strong>反驳</strong>：三点真实差异——<br>
+1. Pause tokens 在生成式 QA 上，PPLT 在多模态判别决策（场景新）<br>
+2. Pause tokens 用最后一个 hidden，PPLT 用 selection head over all slots（机制新）<br>
+3. PPLT 加入 candidate-conditioned verify（verify 机制新）<br>
+<br>
+<strong>诚实承认</strong>：这不是"颠覆性"创新，是"**系统化的组合 + 场景扩展**"。顶会接收需要实验数字支撑，不是机制本身。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #7</span> 如果精度真的低于 AWLT，论文怎么写？<br>
+<strong>选项 A</strong>：承认 AWLT 更强，PPLT 定位为"low-latency variant"。叙事改为"accuracy-latency trade-off"。<br>
+<strong>选项 B</strong>：如果精度差距 &lt; 2pp 而延迟 1/3，强调工程价值，仍可投 MLSys。<br>
+<strong>选项 C</strong>：转 Findings。<br>
+<strong>关键</strong>：实验开始前就要定好"什么数字算成功"。精度 ≥ AWLT -2pp 为硬标准，否则降级。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #8</span> Selection head 退化风险<br>
+<strong>最大风险</strong>：selection head 学成"只看最后一个 slot"（等价于 Pause tokens）。<br>
+<strong>防御</strong>：selection head 的 attn_weights 加熵正则（鼓励分布均匀），但不强制。<br>
+<strong>验证</strong>：ablation 里对比"只用最后一个 slot"——这个结果直接告诉我们 selection 是否被利用。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #9</span> 整个 proposal 最大的赌是什么<br>
+<strong>最大赌</strong>：Prefill 并行的 K 个 slot 能达到 Coconut 深度 recurrence 的精度。<br>
+<strong>如果输了</strong>：PPLT 定位降级为"快但略差"的工程方案，顶会概率降到 30-40%。<br>
+<strong>如果赢了</strong>：这是一个有力的 negative result（深度 recurrence 不必要），同时是工程上的实用方案。<br>
+<strong>72 小时验证能提前知道答案</strong>——纯文本 GSM8K 上 Coconut vs Pause tokens 的对比就给足信号。
+</div>
+
+<h2>13 · 真实状态</h2>
+
+<div class="card hero">
+<p>PPLT 的定位：</p>
+<ul>
+  <li><strong>学术价值</strong>：证明"深度 recurrence 对判别决策不必要"——falsifiable、反直觉、有 insight</li>
+  <li><strong>工程价值</strong>：几乎零延迟增加的 adaptive compute——真实可部署</li>
+  <li><strong>架构美学</strong>：单阶段训练、一个控制 token、一个 loss——干净</li>
+</ul>
+<p>代价：不如 AWLT 有"统一 attention 机制"的 claim。但换来的是更强的 falsifiable 实验 + 更可用的工程方案。</p>
+<p>剩余不确定性：Prefill 并行是否真能匹配深度 recurrence 的精度。<strong>这是整个论文的赌</strong>。72 小时纯文本验证可以给早期信号。</p>
+</div>
+
+<hr>
+<p class="meta">PPLT Proposal v6 · 路径 A · 放弃深度 recurrence，拥抱 prefill 并行 · 9 条自审附带防御 · 下一步是 72 小时验证实验，不是继续改文档。</p>
+
+</div>
+</body>
+</html>

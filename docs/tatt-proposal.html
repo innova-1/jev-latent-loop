@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>TATT · Trajectory-Adaptive Test-Time Training · Proposal</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a22; --ink:#e7ecf3; --mute:#8a93a3;
+    --accent:#6aa9ff; --accent2:#ffd166; --ok:#60d394; --warn:#ff8a65;
+    --pink:#ff6ac1; --purple:#b78bff; --gold:#ffb347; --line:#242a35;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       font-size:15px;line-height:1.72;}
+  .wrap{max-width:1000px;margin:0 auto;padding:40px 28px 90px;}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:28px;}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:.3px;
+     background:linear-gradient(90deg,var(--accent),var(--purple),var(--gold));
+     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .tagline{color:var(--gold);font-size:15px;margin:6px 0 4px;font-weight:500}
+  .subtitle{color:var(--mute);font-size:13px}
+  h2{font-size:21px;margin:34px 0 10px;color:var(--accent);
+     border-left:3px solid var(--accent);padding-left:12px}
+  h3{font-size:17px;margin:20px 0 6px;color:var(--accent2)}
+  h4{font-size:14.5px;margin:14px 0 4px;color:var(--pink)}
+  .meta{color:var(--mute);font-size:13px}
+  code{background:#1d222c;padding:1px 6px;border-radius:4px;font-size:13px;color:#ffd890}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+      padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.55}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#1b2130;color:var(--accent)}
+  tr:nth-child(even) td{background:#141821}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:14px 18px;margin:12px 0}
+  .card.hl{border-color:#2a4a3a;background:#132018}
+  .card.hero{border-color:#4a3a1a;background:linear-gradient(135deg,#1f1a12,#1a1826)}
+  .card.audit{border-left:4px solid var(--warn);background:#1f1812}
+  .card.fix{border-left:4px solid var(--ok);background:#13201a}
+  .tag{display:inline-block;background:#1f2938;color:var(--accent);
+       border:1px solid #2a3850;border-radius:999px;padding:1px 10px;font-size:12px;margin-right:6px}
+  .tag.ok{color:var(--ok);border-color:#2a4a3a}
+  .tag.warn{color:var(--warn);border-color:#4a2f22}
+  ul,ol{padding-left:20px}
+  li{margin:3px 0}
+  blockquote{border-left:3px solid var(--gold);margin:12px 0;
+             padding:6px 14px;color:#d8dde5;background:#1a1812}
+  .big{font-size:18px;line-height:1.5;font-weight:500;
+       background:linear-gradient(90deg,var(--gold),var(--pink));
+       -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+       margin:12px 0}
+  .ascii{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+         white-space:pre;color:#cfd6e2;background:var(--panel);
+         border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;
+         font-size:12.5px;line-height:1.45}
+  hr{border:none;border-top:1px solid var(--line);margin:22px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>TATT</h1>
+  <div class="tagline">Discriminative Decision Models are the Natural Fit for Test-Time Training</div>
+  <div class="subtitle">Proposal v7.1 · 2026-11-19 · 围绕核心 Insight 重构</div>
+</header>
+
+<h2>0 · Core Insight</h2>
+<div class="card hero">
+<p class="big">Test-Time Training 在 CV 分类上成功、在生成式 LLM 上收效甚微——根本原因是 LLM 缺少直接的 task-level 监督信号。判别式决策模型天然规避这个限制：每一步决策都从 Agent 环境获得即时 outcome，这就是现成的 CE loss signal，不需要 proxy objective。</p>
+<p class="big"><strong>Decision models are the natural fit for TTT</strong>——这是本论文的核心论证。TATT 在此 insight 上构建一个 principled 的方法。</p>
+</div>
+
+<div class="card hl">
+<h3>为什么这个 insight 重要</h3>
+<p>所有 TTT-on-LLM 工作（Masked TTT、TTT-OPT、In-context TTT 等）都在和一个问题挣扎：<strong>推理时拿什么作为 loss？</strong> 他们的答案都是 proxy——masked prediction、consistency、entropy minimization。这些 signal 和真实任务目标<strong>间接相关</strong>，导致 TTT gradient 容易偏离真实任务 gradient，训练不稳定。</p>
+<p>判别式决策模型把这个问题结构性地解决了：</p>
+<ul>
+  <li>输出是单个候选（argmax），不是长序列</li>
+  <li>Outcome 来自环境（工具返回、页面跳转、任务成功/失败），不是模型自己生成</li>
+  <li>Outcome 可以直接映射到 CE / margin loss，形式和原训练目标一致</li>
+  <li><strong>TTT loss ≈ 原任务 loss</strong>，没有 proxy gap</li>
+</ul>
+<p>这把 TTT 从"一个难以稳定的优化 trick"升级为"一个理论上 well-grounded 的推理范式"。</p>
+</div>
+
+<h2>0.5 · 一句话</h2>
+<div class="card hero">
+<p>基于上述 insight，TATT 让多模态决策模型在 Agent trajectory 内部通过 TTT 持续自我更新：outcome 作为直接 signal，LoRA 作为更新的参数子集，trajectory 结束时权重重置。</p>
+</div>
+
+<h2>1 · 核心贡献</h2>
+
+<div class="card hl">
+<p><strong>Trajectory-Adaptive Test-Time Training (TATT)</strong>：</p>
+<ol>
+  <li><strong>一个方法论 insight</strong>：判别式决策模型是 TTT 的 natural fit——outcome signal 直接等于任务目标，不需要 proxy loss</li>
+  <li><strong>一个 principled 方法</strong>：基于这个 insight 构建 TATT，在 trajectory 内部做 online TTT</li>
+  <li><strong>轻量 TTT 机制</strong>：只更新 LoRA adapter 的子集参数（&lt;5M），单步 TTT 开销 ~0.1-0.2s</li>
+  <li><strong>Trajectory 边界的权重 reset</strong>：避免跨 trajectory 的累积漂移</li>
+  <li><strong>定义 adaptive compute 的两维框架</strong>：within-step（已有工作）vs cross-step（本文），TATT 是首个做后者的</li>
+</ol>
+<p>相对现有工作的空位：</p>
+<ul>
+  <li>TTT-on-CV（Sun 2020, 2024）：CV 分类场景，受益于 label-like signal；LLM 场景没有类似信号 → 我们论证决策模型恢复了这个信号</li>
+  <li>TTT-on-LLM（Masked TTT 等）：proxy loss，不稳定 → 我们用直接 loss 规避</li>
+  <li>Agent RL（CacheRL, Agent-as-tool）：离线 RL → 我们在线 TTT</li>
+  <li>Adaptive compute（AWLT, PPLT, Sonata）：within-step → 我们定义 cross-step</li>
+</ul>
+</div>
+
+<h2>2 · 动机：为什么判别决策是 TTT 的 natural fit</h2>
+
+<h3>2.1 TTT 在不同场景的现状</h3>
+
+<table>
+<tr><th>场景</th><th>TTT 效果</th><th>原因</th></tr>
+<tr><td>CV 分类（原始 TTT）</td><td>有效、稳定</td><td>self-supervised signal（rotation prediction）和下游 label 高度相关</td></tr>
+<tr><td>生成式 LLM</td><td>效果参差</td><td>masked prediction / consistency 这类 proxy loss 和任务目标间接相关</td></tr>
+<tr><td><strong>判别式决策（本文）</strong></td><td><strong>（假设）稳定、有效</strong></td><td><strong>outcome signal 直接等于任务目标</strong></td></tr>
+</table>
+
+<h3>2.2 决策模型的 signal 优势（Proposition 级别的论证）</h3>
+
+<div class="card hl">
+<p><strong>Proposition</strong>：当 TTT loss 的 signal 直接来自任务 metric（判别决策的 outcome），TTT gradient 和真实任务 gradient 的方向一致性严格优于 proxy signal 的 TTT。</p>
+<p><strong>直观 Argument</strong>：</p>
+<ul>
+  <li>训练目标：L_train = CE(p(a|s), a*)，其中 a* 是正确动作</li>
+  <li>TTT 目标：L_ttt = CE(p(a|s), a_observed) · r(outcome)，其中 r 是 outcome 到 signal 的映射</li>
+  <li>当 outcome = success，a_observed ≈ a*（选对了即正确答案），所以 L_ttt ≈ L_train</li>
+  <li>当 outcome = failure，a_observed ≠ a*（选错了），L_ttt 取 negative gradient，等价于 L_train 的"反面"信号</li>
+  <li>两种情况下 TTT gradient 都和训练 gradient 在同一个几何子空间</li>
+</ul>
+<p>相比之下，masked prediction 的 TTT gradient 和真实任务 gradient 没有这个结构性保证。</p>
+</div>
+
+<h3>2.3 Agent 多轮决策的真实问题（原动机保留但降为次位）</h3>
+
+<p>Jev / JEMM / Decision 3.0 这类决策模型被频繁调用：一个 Agent trajectory 里 20-50 次决策。但每次 forward 独立——<strong>模型不记得前一步决定了什么、结果如何</strong>。</p>
+
+<p>真实后果：</p>
+<ul>
+  <li><strong>级联错误</strong>：前一步点错按钮，下一步看到错误页面继续错</li>
+  <li><strong>无法适应新环境</strong>：一个新网页布局，模型前 5 步都错，后续也错</li>
+  <li><strong>信息浪费</strong>：trajectory 中间已经产生了"什么决策 work、什么不 work"的信号，完全没利用</li>
+</ul>
+
+<h3>2.4 两种可能的解法</h3>
+
+<table>
+<tr><th>方案</th><th>做法</th><th>缺点</th></tr>
+<tr><td>显式记忆（memory bank）</td><td>外挂一个 cross-attn 到历史决策</td><td>需要设计读写机制，容易变成花活</td></tr>
+<tr><td><strong>TTT（本 proposal）</strong></td><td>推理时在 trajectory 内部用 outcome loss 更新参数</td><td>TTT 稳定性——但我们的 insight 正好规避这个问题</td></tr>
+</table>
+
+<h3>2.5 Within-step vs Cross-step 的 adaptive compute</h3>
+
+<div class="card hl">
+<p>本 proposal 的次级 claim：</p>
+<blockquote>
+<strong>Agent 决策模型需要两种 adaptive compute：within-step（AWLT、PPLT、Sonata 等做的）和 cross-step（TATT 做的）。前者让难题多想，后者让 trajectory 内部累积经验。两者正交、互补，可以同时存在。</strong>
+</blockquote>
+<p>这个 problem formulation 本身是新的——目前所有 adaptive compute 工作都只做 within-step。</p>
+</div>
+
+<h2>3 · 方法</h2>
+
+<h3>3.1 TATT 的推理流程</h3>
+
+<div class="ascii">
+Trajectory 开始：
+  复制 base 模型权重 θ → trajectory 副本 θ'（只 LoRA 部分可更新）
+
+每一步决策：
+  step t:
+    1. 当前 state_t + 候选 C_t + 图像 I_t → 模型(θ') → 候选分布 p_t
+    2. 选择 action a_t = argmax(p_t)  或 sample
+    3. 执行 action，环境返回 outcome o_t（成功/失败/中间观测）
+    4. 构造 TTT loss：L_ttt = f(p_t, a_t, o_t)
+    5. 反向传播，更新 θ' 的 LoRA 部分
+    6. 下一步决策用更新后的 θ'
+
+Trajectory 结束：
+  丢弃 θ'，恢复 base 权重
+</div>
+
+<h3>3.2 TTT loss 设计（关键）</h3>
+
+<p>Outcome signal 有三种可能形式，对应三种 loss 构造方式：</p>
+
+<h4>Form A · 显式成功/失败 signal（最简单）</h4>
+<p>环境直接返回 "这一步成功/失败"（比如工具调用返回值合法 / 页面跳转符合预期）：</p>
+<pre>如果 outcome = 成功：
+  L = CE(p_t, a_t)                   # 强化当前决策
+如果 outcome = 失败：
+  L = -CE(p_t, a_t) 或 margin loss   # 削弱当前决策，鼓励探索</pre>
+
+<h4>Form B · 一致性 signal（无显式反馈时）</h4>
+<p>outcome 不明确时，用"模型自身一致性"作为 signal：</p>
+<pre>L_consistency = KL(p_t, stop_gradient(p_t^(t-1)))
+# 如果模型在相似 state 下决策漂移，惩罚</pre>
+
+<h4>Form C · Masked prediction（最通用）</h4>
+<p>把 trajectory 中的 state 做 masked prediction，完全无监督：</p>
+<pre>遮住 state_t 的部分 token / 视觉区域
+让模型预测被遮的内容
+L = CE(masked_prediction, original)</pre>
+
+<p><strong>主实验用 Form A + Form C 的组合</strong>：有显式 outcome 时用 A，否则 C 作为 fallback。</p>
+
+<div class="card audit">
+<span class="tag warn">自审 #1</span> Form A 的失败 signal "削弱当前决策"是不是会让模型永远不敢重复选？<br>
+<strong>问题</strong>：如果一次选错 A 就把 A 的概率压死，下次遇到类似 state 但 A 其实是对的，模型无法恢复。<br>
+<strong>防御 1</strong>：用 soft margin loss 而不是硬压——降低 A 的 logit 一个固定量而非无限负<br>
+<strong>防御 2</strong>：TTT 更新幅度 clip（learning rate 小 + grad clip）<br>
+<strong>防御 3</strong>：trajectory 结束重置，错误不跨 trajectory 累积
+</div>
+
+<h3>3.3 参数更新策略</h3>
+
+<p><strong>只更新 LoRA adapter 的子集</strong>，base 权重 + 视觉 encoder 完全冻结。</p>
+
+<table>
+<tr><th>组件</th><th>训练时</th><th>TTT 推理时</th></tr>
+<tr><td>ViT encoder</td><td>冻结</td><td>冻结</td></tr>
+<tr><td>Projector</td><td>冻结</td><td>冻结</td></tr>
+<tr><td>Qwen 主干</td><td>冻结 + LoRA r=16</td><td>LoRA 的<strong>部分层</strong>可更新</td></tr>
+<tr><td>lm_head</td><td>冻结</td><td>冻结</td></tr>
+<tr><td>候选 embedding</td><td>冻结</td><td>冻结</td></tr>
+</table>
+
+<p><strong>只更新 LoRA 最后几层</strong>（比如最后 4 层的 LoRA，共 ~2-5M 参数）：</p>
+<ul>
+  <li>更新越少，TTT 延迟越低</li>
+  <li>更新越少，灾难性遗忘风险越低</li>
+  <li>更新越少，表达力越受限（这是 trade-off）</li>
+</ul>
+
+<h3>3.4 TTT 延迟分析（诚实版）</h3>
+
+<div class="card audit">
+<span class="tag warn">这一节的所有数字是上调后的真实预估，不是乐观 best case</span>
+</div>
+
+<table>
+<tr><th>操作</th><th>Naive 成本</th><th>优化后成本</th></tr>
+<tr><td>Forward（单步决策）</td><td>~0.3s</td><td>~0.3s</td></tr>
+<tr><td>Loss 计算</td><td>~0.001s</td><td>~0.001s</td></tr>
+<tr><td>Backward（到 LoRA 最后 4 层）</td><td><strong>~0.15-0.2s</strong></td><td>~0.05-0.1s（只到最后 1-2 层）</td></tr>
+<tr><td>Optimizer step（Adam on 5M 参数）</td><td>~0.01s</td><td>~0.01s</td></tr>
+<tr><td><strong>单步总延迟</strong></td><td><strong>~0.5-0.7s</strong></td><td><strong>~0.35-0.45s</strong></td></tr>
+<tr><td>相对 baseline Jev (0.3s)</td><td><strong>+67-133%</strong></td><td><strong>+17-50%</strong></td></tr>
+</table>
+
+<h4>延迟优化的四个方案</h4>
+
+<table>
+<tr><th>方案</th><th>做法</th><th>延迟效果</th><th>代价</th></tr>
+<tr><td>A · 降低 TTT 频率</td><td>每 K 步 TTT 一次</td><td>K=3: +23%, K=5: +13%</td><td>Learning signal 密度降低</td></tr>
+<tr><td>B · 异步 TTT</td><td>backward 在 CUDA stream 后台异步</td><td>用户感知 ≈ 0% 增加</td><td>TTT 信号滞后一步，实现复杂</td></tr>
+<tr><td>C · 稀疏 TTT</td><td>只更新最后 1 层 LoRA</td><td>+15-20%</td><td>表达力受限</td></tr>
+<tr><td>D · Trajectory 结束批量 TTT</td><td>跑完一个 episode 批量更新</td><td>单步 0 开销</td><td>失去"trajectory 内部快速适应"的 claim</td></tr>
+</table>
+
+<p><strong>推荐组合</strong>：A（K=3）+ C（LoRA 后 2 层）—— 延迟增幅 ~20-25%，保留主要 TTT 能力。</p>
+
+<h3>3.5 产品定位（彻底诚实版）</h3>
+
+<div class="card audit">
+<span class="tag warn">这是本 proposal 必须写清的立场声明，不能糊弄</span>
+<p><strong>TATT 不替代 Jev 做高频反射决策</strong>。Jev 当前 90% 用例（Jev Router 路由、Strands Decider 工具 gating、OpenRouter 模型选择）需要 0.3s 的严格延迟预算，TATT 的 +20-50% 延迟在这些场景不可接受。</p>
+<p><strong>TATT 的真实适用场景</strong>：Agent trajectory 中少数的"关键决策点"——错一次整条 trajectory 废、需要适应新环境、需要跨步累积信息。在这些点上用 TATT，用 25% 单步延迟换 trajectory-level 精度提升。</p>
+</div>
+
+<h3>3.6 Trajectory-level Latency 的新论证（核心产品 claim）</h3>
+
+<div class="card hl">
+<p>TATT 的延迟 overhead 必须在 <strong>trajectory total time</strong> 层面评价，不是 per-step latency。</p>
+
+<table>
+<tr><th>Metric</th><th>Jev baseline</th><th>TATT（预期）</th></tr>
+<tr><td>Per-step latency</td><td>0.3s</td><td>~0.4s（+33%）</td></tr>
+<tr><td>Trajectory 平均步数</td><td>30 步</td><td>22-25 步（错误决策减少）</td></tr>
+<tr><td>Trajectory total latency</td><td>9.0s</td><td>8.8-10.0s（-2% ~ +11%）</td></tr>
+<tr><td>Trajectory success rate</td><td>40%</td><td>50-60%</td></tr>
+</table>
+
+<p><strong>核心 claim</strong>：TATT 单步慢，但 trajectory 总时间持平或更短，因为错误决策减少意味着无用操作减少。</p>
+
+<p><strong>关键风险</strong>：这个论证需要 TATT 的 trajectory success rate 提升足够显著（≥+10pp）才成立。如果只提升 3-5pp，trajectory total latency 会变成 +30%，产品 story 垮。</p>
+</div>
+
+<h3>3.7 TATT 完整架构图</h3>
+
+<div class="ascii">
+Trajectory 开始
+   │
+   ▼
+θ' = θ_base.copy()   # LoRA 子集可更新
+   │
+   ▼
+┌─ Step t loop ───────────────────────────┐
+│                                         │
+│  Input_t = state_t + candidates + image │
+│                                         │
+│  ViT (frozen)           ──► v_features  │
+│  Qwen (frozen + θ' LoRA) ──► p_t        │
+│                                         │
+│  a_t = argmax(p_t)                      │
+│  execute(a_t)                           │
+│  o_t = environment_feedback             │
+│                                         │
+│  ─ TTT update ────────────┐             │
+│  L = ttt_loss(p_t, a_t, o_t)│           │
+│  grad = backward(L)         │           │
+│  θ'_lora -= lr · grad       │           │
+│  ─────────────────────────┘             │
+│                                         │
+│  state_{t+1} = env.next(a_t)            │
+│                                         │
+└─────────────────────────────────────────┘
+   │
+   ▼
+Trajectory 结束
+   │
+   ▼
+θ' 被丢弃，不污染下个 trajectory
+</div>
+
+<h2>4 · 训练</h2>
+
+<h3>4.1 两阶段</h3>
+
+<table>
+<tr><th>阶段</th><th>目标</th><th>数据</th></tr>
+<tr><td>Stage 1 · 常规 SFT</td><td>训基础决策能力</td><td>JevBench + BFCL + Mind2Web（标准数据）</td></tr>
+<tr><td><strong>Stage 2 · Meta-TTT training</strong></td><td><strong>训"适合 TTT 的初始参数"</strong></td><td><strong>Agent trajectory 数据</strong></td></tr>
+</table>
+
+<h3>4.2 Stage 2 · Meta-TTT 训练</h3>
+
+<p>关键 insight：**直接用 Stage 1 的权重做 TTT 可能不稳定**。需要专门训练 base 权重，让它"适合被 TTT 更新"——类似 MAML 的二阶思想但简化：</p>
+
+<pre>每个 trajectory 作为一个 meta-training episode：
+  1. 复制 θ → θ'
+  2. 在 trajectory 的前 K 步模拟 TTT 更新（用真实 outcome signal）
+  3. 评估 θ' 在 trajectory 后半的决策精度
+  4. 把这个精度作为 meta-loss，反向传播到原始 θ
+
+目标：找到一组 θ，使得它经过几步 TTT 后在当前 trajectory 上表现最好</pre>
+
+<div class="card audit">
+<span class="tag warn">自审 #3</span> Meta-training 二阶梯度成本极高<br>
+<strong>问题</strong>：MAML 风格的二阶 backward 内存和算力都是普通训练的 3-5 倍。<br>
+<strong>防御</strong>：用 **first-order approximation (FOMAML)** —— 把 meta-gradient 当成 last-step gradient，不做二阶。效果略降但成本可控。<br>
+<strong>后备</strong>：如果 FOMAML 也不稳定，退化为"直接在 trajectory 数据上做 SFT（像 CacheRL）"，牺牲 meta 特性。
+</div>
+
+<h3>4.3 Stage 2 的数据</h3>
+
+<p>需要 Agent trajectory 数据，每条 trajectory 包含：</p>
+<ul>
+  <li>多步 (state, candidates, decision, outcome) 元组</li>
+  <li>outcome 必须有明确 signal（成功/失败）</li>
+</ul>
+
+<p>来源：</p>
+<ul>
+  <li><strong>Mind2Web</strong>：真实网页 Agent trajectory</li>
+  <li><strong>WebArena / VisualWebArena</strong>：带 outcome 的多步任务</li>
+  <li><strong>ToolBench / BFCL multi-turn</strong>：工具调用 trajectory</li>
+  <li><strong>合成 trajectory</strong>：用 GPT-4o 作为 Agent 跑一遍 web 任务，记录 trajectory</li>
+</ul>
+
+<h2>5 · 实验设计</h2>
+
+<h3>5.1 核心对比</h3>
+
+<table>
+<tr><th>方案</th><th>Within-step</th><th>Cross-step</th></tr>
+<tr><td>Baseline Jev / JEMM</td><td>❌</td><td>❌</td></tr>
+<tr><td>AWLT（单独）</td><td>✓</td><td>❌</td></tr>
+<tr><td><strong>TATT（本 proposal）</strong></td><td><strong>❌</strong></td><td><strong>✓</strong></td></tr>
+<tr><td>AWLT + TATT</td><td>✓</td><td>✓</td></tr>
+</table>
+
+<h3>5.2 Benchmark</h3>
+
+<table>
+<tr><th>Benchmark</th><th>类型</th><th>预期收益（TATT）</th></tr>
+<tr><td>Mind2Web step accuracy</td><td>单步评测</td><td>+1-2 pp（TTT 对单步作用有限）</td></tr>
+<tr><td><strong>Mind2Web trajectory success</strong></td><td><strong>多步评测（核心）</strong></td><td><strong>+5-10 pp</strong></td></tr>
+<tr><td>WebArena task completion</td><td>完整 Agent 任务</td><td>+5-8 pp</td></tr>
+<tr><td>VisualWebArena</td><td>多模态 Agent</td><td>+4-7 pp</td></tr>
+<tr><td>BFCL multi-turn</td><td>多步工具调用</td><td>+3-5 pp</td></tr>
+</table>
+
+<p><strong>关键</strong>：TATT 的价值不在单步精度，在<strong>trajectory 级别的成功率</strong>。所有主实验必须用 trajectory-level metric，不只是 step accuracy。</p>
+
+<h3>5.3 Ablation</h3>
+
+<ol>
+  <li>Baseline（Qwen3.5-VL-7B + Stage 1 SFT）</li>
+  <li>Stage 2 Meta-training 但推理时不做 TTT（验证 Meta-training 本身价值）</li>
+  <li>TTT 但不做 Meta-training（Stage 1 后直接 TTT）</li>
+  <li>完整 TATT（Meta-training + TTT）</li>
+  <li>TTT loss Form A only（显式 outcome signal）</li>
+  <li>TTT loss Form C only（masked prediction）</li>
+  <li>TTT 频率：每步 vs 每 2 步 vs 每 5 步</li>
+  <li>TTT 更新参数子集：最后 2 层 vs 4 层 vs 8 层</li>
+</ol>
+
+<div class="card audit">
+<span class="tag warn">自审 #4</span> Ablation 必须成立的硬结论<br>
+<strong>硬结论 1</strong>：TATT 在 trajectory-level metric 上显著 &gt; baseline（+5pp 以上）<br>
+<strong>硬结论 2</strong>：TATT 在 step-level 上和 baseline 差不多（证明收益在 cross-step 而非 within-step）<br>
+<strong>硬结论 3</strong>：Meta-training 单独（ablation 2）比 baseline 稍好但不如完整 TATT（证明 TTT 本身必要）<br>
+<strong>硬结论 4</strong>：TTT 不做 Meta-training（ablation 3）不稳定或精度低（证明 Meta-training 必要）<br>
+<strong>硬结论 5</strong>：TATT + AWLT 比单独任一个都好（证明两维 adaptive compute 的正交性）<br>
+<br>
+<strong>如果硬结论 1 失败</strong>：论文垮，TTT 对 Agent 决策没用。<br>
+<strong>如果硬结论 5 失败</strong>：核心 claim（within-step + cross-step 正交）垮，论文降级。
+</div>
+
+<h3>5.4 Baseline 对比</h3>
+
+<ul>
+  <li><strong>CacheRL / Agent-as-tool</strong>：Agent 的 RL 训练，离线 → 证明 TATT 的在线优势</li>
+  <li><strong>Memory bank 替代方案</strong>：加 cross-attn 到历史 → 证明参数更新比显式记忆好</li>
+  <li><strong>AWLT</strong>：within-step adaptive → 证明 cross-step 是正交收益</li>
+  <li><strong>In-context examples（prompt 里塞历史）</strong>：最便宜的"伪记忆" → 证明 TATT 比 prompt engineering 好</li>
+</ul>
+
+<h3>5.5 Core Insight 的直接验证实验（新增 · 关键）</h3>
+
+<div class="card hl">
+<p>为了直接验证"判别决策是 TTT natural fit"这个核心论点，专门设计一组对比：</p>
+
+<table>
+<tr><th>实验组</th><th>任务</th><th>TTT signal</th><th>预期</th></tr>
+<tr><td>A</td><td>判别决策（本文设置）</td><td>outcome CE loss（直接）</td><td>稳定 + 显著提升</td></tr>
+<tr><td>B</td><td>判别决策</td><td>masked prediction（proxy）</td><td>不稳定 或 提升微弱</td></tr>
+<tr><td>C</td><td>生成式 CoT（对照）</td><td>outcome 映射到 token-level CE（间接）</td><td>效果不如 A</td></tr>
+<tr><td>D</td><td>生成式 CoT</td><td>masked prediction（经典 TTT-on-LLM）</td><td>复现既有工作，效果参差</td></tr>
+</table>
+
+<p><strong>核心对比</strong>：A vs D 的 training dynamics 对比。如果 A 的 gradient variance、loss 下降曲线、最终精度都显著优于 D，这就是 Core Insight 的直接证据。</p>
+
+<p><strong>这组实验是整个论文的立足点</strong>——如果 A ≈ D，Core Insight 就不成立，论文必须改 framing。</p>
+</div>
+
+<h3>5.6 Trajectory-Level Pareto（延迟-精度核心评测 · 新增）</h3>
+
+<div class="card hl">
+<p>延迟卖点必须在 trajectory 层面评测，不是 per-step。这是本 proposal 唯一能站得住的产品论证。</p>
+
+<h4>评测方式</h4>
+<ol>
+  <li>在 WebArena / Mind2Web test set 上跑完整 trajectory</li>
+  <li>记录：total wall-clock time、total steps、task success/fail</li>
+  <li>对多个 TATT 配置（TTT 频率 K ∈ {1, 2, 3, 5}、LoRA 层数 ∈ {1, 2, 4}）扫 Pareto</li>
+  <li>对比 baseline（Jev、AWLT、OLIVIA、CacheRL）</li>
+</ol>
+
+<h4>Pareto 维度</h4>
+
+<pre>Task Success Rate
+      ▲
+      │                   ● TATT (K=1, full LoRA)
+      │              ● TATT (K=3, 2-layer LoRA)  ← 甜点
+      │         ● TATT (K=5, 1-layer LoRA)
+      │    ● OLIVIA
+      │  ● AWLT
+      │● Jev baseline
+      │
+      └─────────────────────▶ Trajectory Total Latency
+     low                    high</pre>
+
+<h4>必须达成的硬结论（决定论文命运）</h4>
+
+<ol>
+  <li><strong>存在至少一个 TATT 配置</strong>，trajectory total latency &lt; baseline × 1.3，且 success rate 显著高（+5pp 以上）</li>
+  <li><strong>OLIVIA 的 Pareto 点明显劣于 TATT</strong>——否则差异化不成立</li>
+  <li><strong>某些 TATT 配置</strong>（低 K）精度最高但延迟过高——证明可调性</li>
+</ol>
+
+<h4>失败场景分析</h4>
+
+<table>
+<tr><th>失败场景</th><th>含义</th><th>应对</th></tr>
+<tr><td>TATT 所有配置 trajectory total latency 都 &gt; 1.5× baseline</td><td>延迟 overhead 无法 compensate</td><td>Fallback：论文定位改为 "accuracy-latency tradeoff"，不 claim 工业可用</td></tr>
+<tr><td>TATT 的 Pareto 点和 OLIVIA 重合或劣于 OLIVIA</td><td>相对已有工作无实质优势</td><td>Fallback：深化 "TATT 的 learning dynamics 分析"作为学术贡献，不 claim 实用性</td></tr>
+<tr><td>TATT success rate 提升 &lt; 3pp</td><td>Core Insight 的实际收益小</td><td>论文塌，必须 reframe</td></tr>
+</table>
+
+<p><strong>这个评测的诚实度是本 proposal 的核心</strong>——TATT 的真实价值完全取决于这张 Pareto 图长什么样。</p>
+</div>
+
+<h2>6 · 风险与 Fallback</h2>
+
+<div class="card fix">
+<span class="tag fix">风险 1 · TTT 稳定性 · 被 Core Insight 降级</span>
+<p>TTT 原始工作在 LLM 上效果参差，这是 proxy loss signal 的问题。<strong>本工作用的是直接 task-level signal</strong>（outcome CE loss），和训练目标形式一致，不存在 proxy gap。预期稳定性显著优于 TTT-on-LLM 既有工作。</p>
+<p><strong>仍需防御</strong>：Learning rate 小（1e-5）、grad clip、更新量 clamp、trajectory 结束重置。</p>
+<p><strong>Fallback</strong>：如果出乎意料不稳定，退化为"轻量 online RL"——只用 policy gradient 更新，不做 full backward。</p>
+<p><strong>早期验证</strong>：W4 的纯文本小规模实验直接测试这个 insight 是否成立（见 §5.5 新增验证）。</p>
+</div>
+
+<div class="card audit">
+<span class="tag warn">风险 2 · Outcome signal 稀疏</span>
+<p>很多 Agent 场景 outcome 延迟或模糊。</p>
+<p><strong>防御</strong>：Form C（masked prediction）作为 fallback signal，始终可用。</p>
+<p><strong>实验</strong>：对比 outcome 稀疏场景（只有 trajectory 结束才知道成功/失败）vs outcome 密集场景（每步都有反馈）。</p>
+<p><strong>注意</strong>：即便 outcome 稀疏，决策模型仍比生成模型占优——至少 trajectory 结束有明确 signal。</p>
+</div>
+
+<div class="card audit">
+<span class="tag warn">风险 3 · 延迟超预期</span>
+<p>backward pass 实测可能 > 0.2s，TATT 延迟增长超过 50%。</p>
+<p><strong>防御</strong>：TTT 频率降低（每 N 步做一次）。</p>
+<p><strong>定位修正</strong>：接受 TATT 延迟是 1.5-2× baseline，但 trajectory 总完成时间可能更短（错误减少）。</p>
+</div>
+
+<div class="card audit">
+<span class="tag warn">风险 4 · Meta-training 太贵</span>
+<p>二阶梯度即使用 FOMAML 也比标准 SFT 贵 2-3 倍。</p>
+<p><strong>防御</strong>：Stage 2 只用 ~30k trajectory（而不是百万）。</p>
+<p><strong>Fallback</strong>：去掉 Meta-training，直接在 Stage 1 后 TTT。接受精度略降。</p>
+</div>
+
+<div class="card audit">
+<span class="tag warn">风险 5 · Core Insight 本身可能被已有工作声称</span>
+<p>"判别任务是 TTT 的 natural fit" 这个 framing 可能在某些 obscure paper 里已被提过。</p>
+<p><strong>防御</strong>：写作前做一轮详细 literature search，专门查 "TTT + classification / discriminative tasks"。</p>
+<p><strong>定位备选</strong>：如果 insight 不是严格新颖，降级为"将这个 insight 系统化地应用到多模态 Agent 决策的首个工作"。claim 弱化但仍可发表。</p>
+</div>
+
+<h2>7 · 时间线（14 周，比之前版本长 2 周）</h2>
+
+<table>
+<tr><th>周</th><th>任务</th></tr>
+<tr><td>W1</td><td>环境 + baseline 复现 + Agent trajectory 数据收集</td></tr>
+<tr><td>W2-3</td><td>Stage 1 SFT（基础决策能力）</td></tr>
+<tr><td>W4</td><td>TTT 稳定性实验（纯文本小规模，验证更新机制 work）</td></tr>
+<tr><td>W5-6</td><td>TTT loss 设计（Form A/B/C）调试</td></tr>
+<tr><td>W7-9</td><td>Stage 2 Meta-training（FOMAML）</td></tr>
+<tr><td>W10</td><td>trajectory-level 评测</td></tr>
+<tr><td>W11</td><td>Ablation（8 组）</td></tr>
+<tr><td>W12</td><td>AWLT + TATT 组合实验（证明正交性）</td></tr>
+<tr><td>W13</td><td>Baseline 对比 + 延迟 benchmark</td></tr>
+<tr><td>W14</td><td>写作 + 开源</td></tr>
+</table>
+
+<h2>8 · 相对现有工作的位置</h2>
+
+<div class="card audit">
+<span class="tag warn">最严肃的威胁 · OLIVIA (arXiv 2605.11169, 2026-05)</span>
+<p>OLIVIA 做的事和 TATT 极其接近：ReAct agent 的 inference-time action-selection 适应，用 frozen hidden state 作为决策上下文，从 action-level feedback 做轻量 online 更新。</p>
+<p><strong>重叠点</strong>：</p>
+<ul>
+  <li>都做 inference-time adaptation on agent decisions</li>
+  <li>都用 action-level outcome feedback 作为 signal</li>
+  <li>都保留主 reasoning 过程，只适应决策层</li>
+</ul>
+<p><strong>TATT 的真实差异（必须在论文里明确论证）</strong>：</p>
+<ol>
+  <li><strong>更新机制</strong>：OLIVIA 用 contextual linear bandit + UCB，TATT 用 TTT gradient descent on LoRA。TTT 的表达力远超线性 bandit——能适应非线性 pattern。</li>
+  <li><strong>模态</strong>：OLIVIA 在纯文本 ReAct agent，TATT 专注多模态决策模型（Jev/JEMM 这一代）。</li>
+  <li><strong>更新深度</strong>：OLIVIA 只更新最后一层（action selection），TATT 更新多层 LoRA，能影响表征而非只影响输出投影。</li>
+  <li><strong>Meta-training</strong>：OLIVIA 没有 meta-training，TATT 的 FOMAML 让 base 权重"适合被 TTT"——这是独立贡献。</li>
+  <li><strong>Problem formulation</strong>：OLIVIA 不涉及 within-step vs cross-step 的两维 adaptive compute 框架。</li>
+</ol>
+<p><strong>诚实承认</strong>：OLIVIA 的存在让 "action-level feedback inference-time adaptation" 不再是空白。TATT 的空位缩小到"gradient-based + 多模态 + Jev 场景 + Meta-TTT"的交叉。</p>
+<p><strong>必须做的实验</strong>：OLIVIA 作为必跑 baseline（而非选修），论文里直接对比 TATT vs OLIVIA 的精度和适应速度。</p>
+</div>
+
+<div class="card audit">
+<span class="tag warn">次要威胁 · TIDE (arXiv 2602.02196)</span>
+<p>TIDE 定义了 Test-Time Improvement (TTI) 这个 paradigm，是 TATT 的上位 category。TATT 不是开辟新方向，是在 TTI 下做具体方法。</p>
+<p>叙事调整：从 "we propose a new paradigm" → "we propose a specific principled method within the TTI paradigm identified by TIDE"。</p>
+</div>
+
+<div class="card audit">
+<span class="tag warn">次要威胁 · Retrieve-then-Steer (arXiv 2605.10094)</span>
+<p>VLA（Vision-Language-Action）机器人领域的 online success-memory test-time adaptation。场景不同（机器人 vs 数字 Agent），但 pattern 相似。</p>
+<p>差异：Retrieve-then-Steer 是 non-parametric（检索+引导），TATT 是 parametric（更新 LoRA）。</p>
+</div>
+
+<h3>8.1 完整对比表</h3>
+
+<table>
+<tr><th>工作</th><th>做了什么</th><th>TATT 差异</th></tr>
+<tr><td><strong>OLIVIA (2026-05)</strong></td><td><strong>ReAct agent inference-time 适应，linear bandit on hidden</strong></td><td><strong>Gradient-based TTT + 多模态 + Meta-training + Jev 场景</strong></td></tr>
+<tr><td>TIDE (2602.02196)</td><td>TTI 评测框架</td><td>TATT 是 TTI 下的具体方法</td></tr>
+<tr><td>Retrieve-then-Steer</td><td>VLA 的 non-parametric TTA</td><td>Parametric TTT，数字 Agent 场景</td></tr>
+<tr><td>TTT (Sun 2020, 2024)</td><td>CV 分类的 test-time 适应</td><td>多模态 Agent 决策场景 + outcome signal 设计</td></tr>
+<tr><td>MAML / FOMAML</td><td>Meta-learning for 快速适应</td><td>用在 Agent trajectory 适应</td></tr>
+<tr><td>CacheRL / Agent-as-tool</td><td>离线 RL 训 Agent 决策</td><td>在线 TTT，不需要 reward model</td></tr>
+<tr><td>AWLT / PPLT / Sonata</td><td>Within-step adaptive compute</td><td>Cross-step adaptive compute，互补</td></tr>
+<tr><td>Memory-augmented Transformer</td><td>外挂记忆</td><td>参数本身作为记忆</td></tr>
+<tr><td>In-context learning</td><td>Prompt 里塞 examples</td><td>参数更新比 prompt 持久、容量大</td></tr>
+</table>
+
+<h3>8.2 Jev 生态当前状况（2026-11）</h3>
+
+<ul>
+  <li><strong>Jev-as-a-Judge</strong>（2026-10）：用 Jev 做 judge，不是改进 Jev 本身</li>
+  <li><strong>AWS / Upstage / Ollama 的决策模型 API 标准化</strong>（2026-10）：使用 Jev，不是研究 Jev</li>
+  <li><strong>OpenRouter Jev Router</strong>（2026-09）：模型路由，使用层</li>
+  <li><strong>学术研究在 Jev 生态上做 adaptation 的工作</strong>：<strong>截至 2026-11 尚无</strong></li>
+</ul>
+
+<p><strong>这是 TATT 的真实机会窗口</strong>：决策模型生态工业落地，学术研究未跟上。但窗口在缩小——3-6 个月内会有更多工作出现。</p>
+
+<h2>9 · 顶会录用预估</h2>
+
+<div class="card hl">
+<table>
+<tr><th>版本</th><th>概率</th><th>主要风险</th></tr>
+<tr><td>LTD-final</td><td>25-35%</td><td>组合创新</td></tr>
+<tr><td>DVR v-final</td><td>50-65%</td><td>架构拼接</td></tr>
+<tr><td>AWLT</td><td>55-70%</td><td>相关工作多</td></tr>
+<tr><td>PPLT</td><td>35-45%</td><td>Pause tokens 已占位</td></tr>
+<tr><td>TATT v7（原版）</td><td>45-65%</td><td>TTT 稳定性 + 复杂度</td></tr>
+<tr><td><strong>TATT v7.1（Core Insight 版）</strong></td><td><strong>55-75%</strong></td><td><strong>Insight 新颖性被挑战</strong></td></tr>
+</table>
+
+<p>TATT v7.1 的概率提升来自：</p>
+<ul>
+  <li><strong>叙事从"方法应用"升级为"方法论发现"</strong>——"决策模型是 TTT 的 natural fit"是可以 memorable 的 insight</li>
+  <li><strong>Core Insight 验证实验（§5.5）</strong>给了论文一个 principled 的立足点</li>
+  <li><strong>"TTT 稳定性"从 critical risk 变成 managed risk</strong>——因为 insight 预测稳定性应该更好</li>
+  <li><strong>和已有 TTT-on-LLM 工作的差异化变得理论化</strong>——不是"又一种 TTT"，是"TTT 在哪种场景真正有效"</li>
+</ul>
+
+<p>TATT v7.1 的新风险：</p>
+<ul>
+  <li><strong>Core Insight 本身可能已被声称</strong>（见风险 5）</li>
+  <li><strong>验证实验 §5.5 失败的话整个 framing 塌</strong>——A vs D 必须显著</li>
+  <li>原 v7 的所有风险仍在，只是"稳定性"被降级</li>
+</ul>
+</div>
+
+<h2>10 · 最后一轮自审</h2>
+
+<div class="card audit">
+<span class="tag warn">自审 #5</span> TATT 和 online RL 的区别是什么？<br>
+<strong>问题</strong>：TTT update 看起来很像用 outcome 作为 reward 的 policy gradient。审稿人会问"这就是 online RL，起个新名字"。<br>
+<strong>反驳</strong>：三点真实差异——<br>
+1. RL 通常用 reward signal，TTT 用 loss signal（可以是 CE、masked prediction、consistency，不限于 reward）<br>
+2. RL 优化长期回报，TTT 优化当前 forward pass 的无监督一致性<br>
+3. RL 的更新在 training 阶段（或 finetune 阶段），TTT 明确在推理阶段<br>
+<strong>诚实</strong>：边界模糊。可能审稿人仍坚持这是 online RL 的变种。需要在论文里明确定义。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #6</span> Trajectory 结束重置真的 OK 吗？<br>
+<strong>问题</strong>：每个 trajectory 都 cold start 感觉很浪费。如果能跨 trajectory 保留知识，效果应该更好。<br>
+<strong>防御</strong>：trajectory 结束保留 LoRA 不是本 proposal 的默认选择，因为跨 trajectory 保留会累积漂移，变成 continual learning 的难题。<br>
+<strong>扩展</strong>：ablation 里加"保留 LoRA K 个 trajectory 后重置"的对比，看是否有更好的 trade-off。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #7</span> TTT 的"记忆"真的学到有意义的东西了吗？<br>
+<strong>问题</strong>：可能 TTT 只是让 LoRA 过拟合到当前 trajectory 的几个例子，不是真正学到 pattern。<br>
+<strong>验证</strong>：trajectory 中途换环境（比如 Mind2Web 跑到一半换到 VisualWebArena），看 TTT 是帮还是拖。<br>
+<strong>预期</strong>：如果 TTT 真的学到泛化 pattern，换环境后应该还是比 baseline 好。如果只是过拟合，换环境后会垮。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #8</span> Core Insight 的 Proposition 够不够严谨？<br>
+<strong>问题</strong>：§2.2 的 Proposition 是 informal 的直观论证，不是严格数学证明。<br>
+<strong>回应</strong>：作为 motivation 够用，不打算写成定理。论文里措辞为 "observation" 或 "intuition"，避免 overclaim。<br>
+<strong>审稿人可能反驳</strong>："outcome signal 直接 ≠ TTT 必然稳定"——确实。所以 §5.5 的实证验证必不可少。<br>
+<strong>关键</strong>：Proposition 提供 framing，实验提供证据，两者一起支撑论文。单靠 Proposition 不够。
+</div>
+
+<div class="card audit">
+<span class="tag warn">自审 #9</span> 最大的赌是什么？<br>
+<strong>最大赌（v7 → v7.1 后变化了）</strong>：<br>
+- v7 的最大赌：Agent trajectory 内部的 outcome signal 真的能提供有价值的 TTT 学习信号<br>
+- v7.1 的最大赌：Core Insight 本身（判别决策是 TTT natural fit）能被实证验证<br>
+<br>
+<strong>两个赌的关系</strong>：如果 Core Insight 成立，trajectory 内部 TTT 自然 work；如果 Core Insight 不成立，整个论文 framing 换方向，但 TATT 作为方法仍可能 work（只是失去理论光环）。<br>
+<br>
+<strong>早期信号</strong>：W4 的纯文本小规模实验（§5.5 Experiment A vs D 的最小版）如果 work，Core Insight 大概率成立。
+</div>
+
+<h2>11 · 真实状态</h2>
+
+<div class="card hero">
+<p>TATT v7.1 是迭代到现在最 principled 的版本：</p>
+<ul>
+  <li><strong>Core Insight</strong>：判别决策是 TTT 的 natural fit——这是 memorable 的一句话 claim</li>
+  <li><strong>理论味道</strong>：Proposition + 验证实验，framing 不是"工程改进"</li>
+  <li><strong>方法 principled</strong>：TATT 的设计直接从 Insight 推出，不是堆砌</li>
+  <li><strong>空位真实</strong>：三重交叉（TTT + Agent + 多模态）没人做过</li>
+  <li><strong>叙事反直觉</strong>：决策模型"看起来简单"却是"TTT 的真正适合场景"</li>
+</ul>
+<p>相比 v7，v7.1 的主要变化：</p>
+<ul>
+  <li>Insight 从方法细节升级为论文 headline</li>
+  <li>TTT 稳定性从 critical risk 降为 managed risk</li>
+  <li>新增 §5.5 Core Insight 验证实验（A vs D 对比）</li>
+  <li>论文 framing 从"方法应用"变为"方法论发现"</li>
+</ul>
+<p>如果 work，可能是整个系列最有影响力的版本。如果 Core Insight 验证失败，fallback 到 v7 原版 framing 仍可发表。</p>
+</div>
+
+<hr>
+<p class="meta">TATT Proposal v7.1 · Core Insight 驱动版 · "Decision models are the natural fit for TTT" · 9 条自审 · 下一步：W4 跑 §5.5 的 A vs D 最小对比实验，验证 Insight 是否成立。</p>
+
+</div>
+</body>
+</html>

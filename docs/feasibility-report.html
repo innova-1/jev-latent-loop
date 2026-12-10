@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>多模态 JEV + 隐空间思考 + 自适应决策器 · 可行性调研报告</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a22; --ink:#e7ecf3; --mute:#8a93a3;
+    --accent:#6aa9ff; --accent2:#ffd166; --ok:#60d394; --warn:#ff8a65;
+    --line:#242a35;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       font-size:15px;line-height:1.72;}
+  .wrap{max-width:960px;margin:0 auto;padding:48px 32px 96px;}
+  header{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:32px;}
+  h1{font-size:28px;margin:0 0 8px;letter-spacing:.3px}
+  h2{font-size:21px;margin:40px 0 12px;color:var(--accent);
+     border-left:3px solid var(--accent);padding-left:10px}
+  h3{font-size:17px;margin:24px 0 8px;color:var(--accent2)}
+  .meta{color:var(--mute);font-size:13px}
+  p{margin:10px 0}
+  code{background:#1d222c;padding:1px 6px;border-radius:4px;font-size:13px;color:#ffd890}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+      padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.6}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#1b2130;color:var(--accent)}
+  tr:nth-child(even) td{background:#141821}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:16px 20px;margin:14px 0}
+  .tag{display:inline-block;background:#1f2938;color:var(--accent);
+       border:1px solid #2a3850;border-radius:999px;padding:1px 10px;font-size:12px;margin-right:6px}
+  .tag.ok{color:var(--ok);border-color:#2a4a3a}
+  .tag.warn{color:var(--warn);border-color:#4a2f22}
+  ul,ol{padding-left:22px}
+  li{margin:4px 0}
+  blockquote{border-left:3px solid var(--accent2);margin:12px 0;
+             padding:4px 14px;color:#d8dde5;background:#17191f}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .ref{font-size:13px;color:var(--mute)}
+  .ref a{color:var(--accent);text-decoration:none}
+  .ref a:hover{text-decoration:underline}
+  .toc{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+       padding:14px 20px;font-size:14px}
+  .toc ol{margin:6px 0}
+  .kbd{background:#242a35;border:1px solid #333a4a;border-radius:4px;
+       padding:0 6px;font-size:12px;color:#cfd6e2}
+  hr{border:none;border-top:1px solid var(--line);margin:24px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>多模态 JEV × 隐空间思考 × 自适应决策器</h1>
+  <div class="meta">可行性调研报告 · 2026-11-10 · 面向判别式短输出决策模型的 adaptive latent computation 方向</div>
+</header>
+
+<div class="toc">
+  <strong>目录</strong>
+  <ol>
+    <li>一句话结论</li>
+    <li>背景：JEV 是什么、为什么重要</li>
+    <li>三块零件的技术现状</li>
+    <li>组合可行性论证</li>
+    <li>学术空位：没人把这套东西搬到 JEV 上</li>
+    <li>提议的最小可行方案（MVP）</li>
+    <li>主要风险与规避</li>
+    <li>参考文献</li>
+  </ol>
+</div>
+
+<h2>1 · 一句话结论</h2>
+<div class="card">
+<strong>方向成立，窗口期 3–6 个月。</strong> 三块零件（JEV 式判别决策、隐空间思考 Coconut/ITT、自适应 halting PonderNet/Sonata）各自都有 SOTA，组合到生成式 LLM 上的工作（Sonata、ITT、CCoT）已经发表，但<strong>还没有人把这套 adaptive latent computation 放到 JEV / JEMM / Decision 3.0 这类判别式短输出决策模型上</strong>——这是一个清晰可占位的研究空位。JEV 场景反而比 LLM 更适合这套方法（输出短、halt 收益大、监督信号易造）。
+</div>
+
+<h2>2 · 背景：JEV 是什么，为什么重要</h2>
+
+<h3>2.1 决策模型（Decision Model）这条新赛道</h3>
+<p>2026 年 9–10 月突然冒出来的一类模型：<strong>不生成长文本，直接对预设候选项返回概率分布 / 结构化判断 / 置信度</strong>，用于 Agent 的工具选择、模型路由、动作挑选、安全护栏、是非判断、评分等高频小判断。</p>
+<ul>
+  <li><strong>Jev</strong>（TypeSafe AI，闭源 API）—— 上线 3 天 token 用量 1T，24 天内获 a16z 领投 8.7 亿美元融资，估值 75 亿美元。</li>
+  <li><strong>JEMM-27B</strong>（Qwen 基座，开源权重，多模态）—— JevBench 231 题答对 198，准确率 85.7%；工具调用 93.3%；网页截图任务 54.6%；中位延迟 ~0.3 s。</li>
+  <li><strong>Decision 3.0 / vLLM-SR</strong>（0.6B–27B 六个规模，Apache-2.0，多模态，支持视频）—— d3 文本榜 64.1、视觉榜 71.6，d3-flash（≈9B）超过上一代 27B。</li>
+  <li><strong>Microsoft-Decision-1</strong>（Qwen3.5-9B 微调，Foundry + OpenRouter）。</li>
+  <li><strong>Intern-Decision</strong>（上海 AI 实验室，多模态决策 SOTA，比 Jev 快 2–3×）。</li>
+  <li><strong>Jev-Omni</strong>（Gemma 12B IT 底座，开源，文/图/音/视频四模态）。</li>
+</ul>
+
+<h3>2.2 JEV 当前的性能天花板在哪</h3>
+<p>共同特征：<strong>单步 forward 直出概率分布</strong>。优点是便宜快（0.3 s / 题），缺点也直接：</p>
+<ul>
+  <li>遇到难样本只能硬出，没有自我纠偏的机会。</li>
+  <li>精度上限被单步表征锁死，试图提升精度就得换更大底座（成本平方上升）。</li>
+  <li>多模态场景里"再看一眼某个区域 / 重新跨模态对齐"的二次推理能力为零。</li>
+</ul>
+
+<h2>3 · 三块零件的技术现状</h2>
+
+<h3>3.1 隐空间思考（Latent Reasoning）</h3>
+
+<table>
+<tr><th>工作</th><th>贡献</th><th>和本议题的相关性</th></tr>
+<tr><td><strong>Coconut</strong>（Hao et al., Meta FAIR, NeurIPS 2024, 971 引）</td><td>把最后一层 hidden state 当作下一轮输入 embedding，不解码、不采样，在连续隐空间做 chain-of-thought。</td><td><strong>核心基座</strong>。证明"不走 token、不走 LM head"的 latent 循环可行，成本相对 1 次 forward。</td></tr>
+<tr><td><strong>CCoT (Compressed CoT)</strong>（Cheng &amp; Van Durme 2024）</td><td>提出"contemplation token"——变长连续 latent token，推理深度按需调节。</td><td>给出 <strong>按需调节深度</strong> 的最早框架。</td></tr>
+<tr><td><strong>SoftCoT / SoftCoT++</strong>（NeurIPS workshop 2025, 43+160 引）</td><td>Test-time scaling 的隐空间版本；通过多个专门的初始 token 扰动 latent 做多路径探索。</td><td>为"多轮想"提供多样性来源，避免塌缩。</td></tr>
+<tr><td><strong>Soft Thinking</strong>（NeurIPS 2025，160 引）</td><td>在连续 concept 空间做推理，训练-free 的 Coconut 完全失败——说明这条路<strong>必须训</strong>，不能 plug-and-play。</td><td>重要警示：零样本套用不可行。</td></tr>
+<tr><td><strong>Latent CoT Survey</strong>（EMNLP Findings 2026，114 引）</td><td>系统综述，明确提出 "end-to-end adaptive-depth looping" 作为未来方向。</td><td>学术共识已经形成。</td></tr>
+</table>
+
+<h3>3.2 自适应 halting（Adaptive Computation）</h3>
+
+<table>
+<tr><th>工作</th><th>贡献</th><th>对本议题的意义</th></tr>
+<tr><td><strong>ACT</strong>（Graves 2016）/ <strong>Universal Transformer</strong>（Dehghani 2018, 1780 引）</td><td>最早的 halting unit + ponder cost，权重共享的 recurrent Transformer。</td><td>halting 机制的祖师爷。</td></tr>
+<tr><td><strong>PonderNet</strong>（Banino et al. DeepMind 2021, 267 引）</td><td>端到端学习计算步数，几何先验分布 + ELBO 目标，稳定性远超 ACT。</td><td>halting 的现代标准做法。</td></tr>
+<tr><td><strong>Inner Thinking Transformer (ITT)</strong>（2502.13842, 2025, 67 引）</td><td>Adaptive Token Routing 给难 token 更多 latent 迭代，Residual Thinking Connections；<strong>162M 打到 466M 的 96.5%</strong>。</td><td><strong>最接近 "latent 思考 + 决策器" 的现成方案</strong>。</td></tr>
+<tr><td><strong>Sonata / Adaptive Thinking</strong>（Li et al., ICLR 2026）</td><td>轻量 adapter，同时决定<strong>要不要进入 latent 思考</strong>和<strong>思考多久</strong>，negligible cost。</td><td><strong>"决策器"的直接对应物</strong>。</td></tr>
+<tr><td><strong>BERT Loses Patience</strong>（EMNLP 2020）/ <strong>EARLIEST</strong>（KDD 2019）/ <strong>FREE</strong>（2023）</td><td>Early-exit / 多分类器一致性 halting 在分类与自回归生成上均验证 <strong>精度不掉、速度降</strong>。</td><td>halting 在判别任务上已经成熟。</td></tr>
+<tr><td><strong>REFRAIN</strong>（2510.10103, 2025）/ <strong>DART</strong>（2511.01170, 2025）</td><td>Training-free / 蒸馏式的"何时停止 CoT"，REFRAIN 用 UCB bandit 动态调阈值，<strong>token 减 20–55% 精度不降</strong>。</td><td>halting 阈值可以不学、可以 bandit。</td></tr>
+<tr><td><strong>PonderLM-3</strong>（2603.02023, 2026）</td><td>Adaptive token-wise pondering with differentiable masking。</td><td>最新进展，可微 halting + 每 token 粒度。</td></tr>
+</table>
+
+<h3>3.3 判别式分类上的早退 / 自适应（证明这条路在"短输出任务"上可行）</h3>
+<ul>
+  <li><strong>Transkimmer</strong>（ACL 2022, 23 引）—— GLUE 上相比 BERT-base 平均加速 10.97×，精度降 &lt;1%。</li>
+  <li><strong>TR-BERT</strong>（NAACL 2021）—— RL 学 token 层数选择，加速 2–5×。</li>
+  <li><strong>Adaptive Halting Policy Network</strong>（EARLIEST, KDD 2019, 38 引）—— 时序分类上 halt 时机可学。</li>
+</ul>
+<p class="ref">这些工作共同说明：判别式/分类任务的 halting 不是开放式研究问题，而是<strong>工程落地问题</strong>。</p>
+
+<h3>3.4 多模态侧</h3>
+<ul>
+  <li><strong>Multi-Modal Latent Space Learning for CoT</strong>（AAAI 2024）—— 用 diffusion 在隐空间对齐图文做 CoT，ScienceQA SOTA（1B 参数超过 SOTA 6pp）。</li>
+  <li><strong>KAM-CoT</strong>（AAAI 2024）—— 多模态 CoT + 知识图谱，ScienceQA 93.87%。</li>
+  <li><strong>A-ViT</strong> / <strong>Dynamic Token Halting for 3D Detection</strong>（CVPR / 相关）—— 视觉 Transformer 的 token 级 halting 已工程化。</li>
+</ul>
+
+<h2>4 · 组合可行性论证</h2>
+
+<h3>4.1 为什么三块可以拼</h3>
+<p>三者在抽象上是正交的：</p>
+<pre>基础模型：JEV（判别式短输出，候选 → 概率分布）
+    │
+    ├─ 加法一：隐空间思考（在 fusion 后的 latent 做 N 步循环，不解码）
+    │     → 效果：难样本有机会自我纠偏，突破单步精度天花板
+    │
+    └─ 加法二：决策器 halt head（每步输出 halt prob，决定出还是再想）
+          → 效果：简单样本 1 步出，难样本多想，平均延迟几乎不变</pre>
+
+<h3>4.2 成本分析（关键问题：会不会把 JEV 的速度优势毁掉）</h3>
+<table>
+<tr><th>方式</th><th>多想 1 轮的成本</th><th>相对 JEV 基线</th></tr>
+<tr><td>离散 CoT（解码文字再反思）</td><td>N × token 前向（N = 几十到几百）</td><td>50× – 500×（数量级毁灭）</td></tr>
+<tr><td><strong>隐空间思考（Coconut 类）</strong></td><td>1 次 forward，可复用 KV cache 时只加 1 token 增量</td><td><strong>1.3–2×（视 halt 率）</strong></td></tr>
+<tr><td>JEV 原生直出</td><td>1 次 forward</td><td>1×</td></tr>
+</table>
+<p>进一步可降成本的技巧：</p>
+<ul>
+  <li><strong>视觉 encoder 只跑一次</strong>：latent 循环只发生在 fusion 之后，不重跑 ViT。</li>
+  <li><strong>KV cache 复用</strong>：输入状态不变，前面 KV 完整保留，第二轮等价于增量解码 1 个 "思考位"。</li>
+  <li><strong>浅层循环</strong>：按 Universal Transformer / ITT 的做法，只循环最后 k 层。</li>
+  <li><strong>决策器偏早停</strong>：由 ponder cost 的 λ 控制，让 70%+ 样本 1 步 halt，平均延迟 ≈ 1.3× 基线。</li>
+</ul>
+
+<h3>4.3 JEV 场景比 LLM 更适合这套方法</h3>
+<blockquote>Sonata 原文在生成式 LLM 上提出"模型知道何时在隐空间思考"。<strong>JEV 场景把它简化了，而不是复杂化了：</strong></blockquote>
+<ul>
+  <li><strong>输出短</strong> —— halt 收益被放大。LLM 想 1 步 vs 10 步差别小（都要解码几百 token），JEV 想 1 步 vs 2 步差别巨大。</li>
+  <li><strong>候选集已知</strong> —— halting 的监督信号可以直接用"当前候选分布的 entropy / margin"，不需要像生成那样靠 reward model。</li>
+  <li><strong>任务封闭</strong> —— 正确/错误直接可判，halt loss 和分类 loss 联合训练稳定。</li>
+  <li><strong>多模态天然适合二次思考</strong> —— "再看一眼图的某区域"是比"再想一句话"更具体的操作。</li>
+</ul>
+
+<h2>5 · 学术空位：没人把这套搬到 JEV 上</h2>
+
+<h3>5.1 系统性检索结论</h3>
+<p>Scholar 检索了以下组合关键词：<code>adaptive computation halting latent reasoning classification</code>、<code>latent CoT adaptive depth</code>、<code>PonderNet halting</code>、<code>universal transformer dynamic halting</code>、<code>Coconut continuous thought</code>。<strong>截止 2026-11，没有命中以下组合的公开工作</strong>：</p>
+<ul>
+  <li>"判别式决策模型（JEV/JEMM/Decision/类）" × "latent reasoning" × "adaptive halting"</li>
+  <li>任何在 <strong>JevBench</strong> 上做 adaptive-depth 的工作</li>
+  <li>任何给 Jev-Omni / JEMM-27B / Decision 3.0 加 halting head 的公开技术报告</li>
+</ul>
+
+<h3>5.2 为什么空着（时间差而非技术难度）</h3>
+<ul>
+  <li>JEV 2026-09 才爆火；JEMM/Decision 3.0/Intern-Decision/Jev-Omni 全部在 <strong>2026-09 到 10 月间扎堆开源</strong>，到现在也就两个月。</li>
+  <li>Sonata、ITT、Coconut 这些 latent-thinking 工作的 benchmark 都是 GSM8K、MATH、LogiQA——"长推理题"，不是"231 道选项题 0.3 秒出答案"。</li>
+  <li>做 adaptive compute 的人群在刷 reasoning，做决策模型的人群在刷工具调用延迟，两条线<strong>社区还没合流</strong>。</li>
+</ul>
+
+<h3>5.3 窗口期判断</h3>
+<p>Decision 3.0 团队、Intern-Decision 团队、JEMM 团队——任何一家做"下一代决策模型"的组大概率都在想同一件事。<strong>先发优势窗口估计 3–6 个月</strong>。</p>
+
+<h2>6 · 提议的最小可行方案（MVP）</h2>
+
+<h3>6.1 载体选型</h3>
+<table>
+<tr><th>选项</th><th>参数</th><th>可用性</th><th>推荐度</th></tr>
+<tr><td><strong>JEMM-27B</strong>（Qwen 基座）</td><td>27B 多模态</td><td>开源权重 + JevBench 公开</td><td class="tag ok">★★★ 首选</td></tr>
+<tr><td>Decision 3.0 d3-flash</td><td>≈9B</td><td>开源 Apache-2.0</td><td class="tag ok">★★★ 备选</td></tr>
+<tr><td>Jev-Omni</td><td>Gemma 12B IT</td><td>开源 + 四模态</td><td class="tag">★★ 多模态更全</td></tr>
+<tr><td>Decision 3.0 d3-mini / nano</td><td>2–4B</td><td>开源</td><td class="tag">★★ 快速 ablation</td></tr>
+</table>
+
+<h3>6.2 架构方案（最小改动版）</h3>
+<pre>Input (text + image + candidates)
+    │
+    ├─ Vision Encoder     ──┐  (只跑 1 次，冻结)
+    └─ Text/Candidate Tok ──┤
+                            ▼
+                     Fusion Backbone (Qwen 27B, 冻结或 LoRA)
+                            │
+                            ▼
+                     ┌── Latent Thinking Loop ──┐
+                     │                           │
+                     │   step t:                 │
+                     │    h_t = Backbone(h_{t-1})│  ← Coconut 式复用 hidden
+                     │    p_halt = HaltHead(h_t) │  ← Sonata 式 adapter
+                     │    logits = ClsHead(h_t)  │
+                     │    if p_halt > τ: break   │
+                     │                           │
+                     └───────────────────────────┘
+                            │
+                            ▼
+                    Decision Probabilities</pre>
+
+<h3>6.3 训练目标</h3>
+<p>借 PonderNet 的标准 ELBO 形式：</p>
+<pre>L = Σ_t p_halt(t) · L_cls(t)                   # 期望分类 loss
+    + β · KL( p_halt || Geometric(λ_prior) )    # 几何先验约束，防塌陷
+    + γ · PonderCost                            # 期望步数惩罚
+λ_prior 控制平均想几步；γ 控制延迟预算</pre>
+
+<h3>6.4 训练流程（阶段化，避免崩）</h3>
+<ol>
+  <li><strong>Stage 0 · 固定步数预热</strong>：冻结 halt head，强制 2 步，训练 latent loop 的循环权重 + 分类 head。目的：先让隐空间迭代学到"真的在思考"而不是复制 h。</li>
+  <li><strong>Stage 1 · 加入 halt head</strong>：联合训 PonderNet loss，λ_prior ≈ 0.5（期望 2 步），γ 从小到大 warm up。</li>
+  <li><strong>Stage 2 · 温度退火 + bandit 阈值</strong>：按 REFRAIN 做法引入 SW-UCB 调 τ，让部署时能动态在"精度/延迟"间滑动。</li>
+</ol>
+
+<h3>6.5 实验设计</h3>
+<table>
+<tr><th>评测</th><th>基线</th><th>关键指标</th></tr>
+<tr><td>JevBench（231 题）</td><td>JEMM-27B 基线 85.7%</td><td>精度 / 平均步数 / p99 延迟</td></tr>
+<tr><td>工具调用（function calling）</td><td>JEMM 93.3%</td><td>精度，难题子集精度</td></tr>
+<tr><td>网页截图任务</td><td>JEMM 54.6%</td><td>多模态 halt 收益验证</td></tr>
+<tr><td>Ablation</td><td>固定 1 步 / 2 步 / 3 步</td><td>验证 halt 学到了"难易区分"</td></tr>
+<tr><td>延迟分布</td><td>原 JEMM 中位 0.3 s</td><td>中位数几乎不变，p99 增加但带来精度提升</td></tr>
+</table>
+
+<h3>6.6 时间与算力估计</h3>
+<ul>
+  <li><strong>4×H100 可以跑 27B 的 LoRA</strong>，8×H100 可以跑全量微调。</li>
+  <li>MVP 跑通：<strong>4–6 周</strong>（含数据准备、3 轮 ablation）。</li>
+  <li>写成完整论文：<strong>8–12 周</strong>。</li>
+</ul>
+
+<h2>7 · 主要风险与规避</h2>
+
+<div class="grid">
+
+<div class="card">
+<strong class="tag warn">风险 1 · Halt 塌陷</strong>
+<p>最常见失败：训完发现 halt head 要么永远 1 步、要么永远 max_step。</p>
+<p><strong>规避</strong>：PonderNet 的几何先验 KL 项是必备，β 不能给太小；用 stage-wise 训练而不是端到端冷启动；最坏情况退回 REFRAIN 式的 training-free bandit 阈值。</p>
+</div>
+
+<div class="card">
+<strong class="tag warn">风险 2 · 隐空间 collapse</strong>
+<p>多轮 latent 迭代后表征趋同，决策器拿到的信号是假的（Soft Thinking 已报告 training-free Coconut 完全失败）。</p>
+<p><strong>规避</strong>：参考 SoftCoT++ 的扰动 token + 对比学习；或 ITT 的 Residual Thinking Connection 做 skip；监控每一步的 hidden state entropy / 余弦相似度。</p>
+</div>
+
+<div class="card">
+<strong class="tag warn">风险 3 · 多模态二次反思无效</strong>
+<p>可能第二轮只是在"重复打磨"文本理解，没真的"再看图"。</p>
+<p><strong>规避</strong>：设计三路 halt head（直出 / 文本再想 / 视觉 re-attend），并在 loss 里强制某些样本走 re-attend 路径；或者在 cross-attention 上加可学的 "modality gate"。</p>
+</div>
+
+<div class="card">
+<strong class="tag warn">风险 4 · 竞品抢发</strong>
+<p>Decision 3.0 / Intern-Decision 团队大概率在想同一件事。</p>
+<p><strong>规避</strong>：先占 JevBench 数字 + arXiv 预印；多模态特定设计（视觉 re-attend）作为护城河。</p>
+</div>
+
+</div>
+
+<h3>7.5 一个值得注意的"反向观点"</h3>
+<p>Soft Thinking（NeurIPS 2025, 160 引）明确报告：<strong>training-free 的 Coconut 完全失败</strong>。这意味着不能指望给 JEMM 冻结加一个外挂 loop 就有效——<strong>必须训</strong>。这对本方案是硬约束：没有 4–8 卡 H100 别尝试。</p>
+
+<h2>8 · 参考文献</h2>
+
+<div class="ref">
+
+<p><strong>隐空间思考 / Latent CoT</strong></p>
+<ol>
+  <li>Hao S, Sukhbaatar S, et al. <em>Training large language models to reason in a continuous latent space (Coconut)</em>. arXiv:2412.06769. [971 引]</li>
+  <li>Cheng J, Van Durme B. <em>Compressed Chain of Thought: Efficient Reasoning Through Dense Representations</em>. arXiv:2412.13171, 2024.</li>
+  <li>Xu Y, Guo X, et al. <em>SoftCoT++: Test-time Scaling with Soft Chain-of-Thought Reasoning</em>. arXiv:2505.11484, 2025. [43 引]</li>
+  <li>Zhang Z, He X, et al. <em>Soft Thinking: Unlocking the Reasoning Potential of LLMs in Continuous Concept Space</em>. NeurIPS 2025. [160 引]</li>
+  <li>Chen X, Zhao A, et al. <em>Reasoning beyond language: A comprehensive survey on latent chain-of-thought reasoning</em>. EMNLP Findings 2026. [114 引]</li>
+  <li>Zhu RJ, Peng T, et al. <em>A Survey on Latent Reasoning</em>. arXiv:2507.06203, 2025.</li>
+  <li>He L, Li Z, et al. <em>Multi-Modal Latent Space Learning for Chain-of-Thought Reasoning in Language Models</em>. AAAI 2024.</li>
+</ol>
+
+<p><strong>自适应 halting / Adaptive computation</strong></p>
+<ol start="8">
+  <li>Banino A, Balaguer J, Blundell C. <em>PonderNet: Learning to Ponder</em>. arXiv:2107.05407, 2021. [267 引]</li>
+  <li>Dehghani M, Gouws S, et al. <em>Universal Transformers</em>. ICLR 2019. [1780 引]</li>
+  <li>Chen Y, Shang J, et al. <em>Inner Thinking Transformer: Leveraging Dynamic Depth Scaling to Foster Adaptive Internal Thinking</em>. arXiv:2502.13842, 2025. [67 引]</li>
+  <li>Li P, Hou B, et al. <em>Adaptive Thinking: Large Language Models Know When to Think in Latent Space (Sonata)</em>. ICLR 2026.</li>
+  <li>Li H, Song F, et al. <em>PonderLM-3: Adaptive Token-Wise Pondering with Differentiable Masking</em>. arXiv:2603.02023, 2026.</li>
+  <li>Sun R, Cheng W, et al. <em>Stop When Enough: Adaptive Early-Stopping for Chain-of-Thought Reasoning (REFRAIN)</em>. arXiv:2510.10103, 2025.</li>
+  <li>Zhang R, Xia B, et al. <em>DART: Difficulty-Adaptive Reasoning Truncation for Efficient LLMs</em>. arXiv:2511.01170, 2025.</li>
+  <li>Zeng B, Hao Y, et al. <em>Pretraining with Token-level Adaptive Latent Chain-of-Thought</em>. arXiv:2602.08220, 2026.</li>
+  <li>Tan S, Shen Y, et al. <em>Sparse Universal Transformer</em>. arXiv:2310.07096, 2023.</li>
+</ol>
+
+<p><strong>判别式分类 / Early-exit</strong></p>
+<ol start="17">
+  <li>Zhou W, Xu C, et al. <em>BERT Loses Patience: Fast and Robust Inference with Early Exit</em>. NeurIPS 2020. [45 引]</li>
+  <li>Guan Y, Li Z, et al. <em>Transkimmer: Transformer Learns to Layer-wise Skim</em>. ACL 2022. [23 引]</li>
+  <li>Ye D, Lin Y, et al. <em>TR-BERT: Dynamic Token Reduction for Accelerating BERT Inference</em>. NAACL 2021.</li>
+  <li>Hartvigsen T, Sen C, et al. <em>Adaptive-Halting Policy Network for Early Classification (EARLIEST)</em>. KDD 2019. [38 引]</li>
+  <li>Ye M, Meyer G, et al. <em>Efficient Transformer-based 3D Object Detection with Dynamic Token Halting</em>. CVPR 2023.</li>
+</ol>
+
+<p><strong>JEV 生态（产业资料）</strong></p>
+<ol start="22">
+  <li>JEMM-27B 技术说明，智猩猩 AI，2026-10-07.</li>
+  <li>vLLM Semantic Router <em>Decision 3.0</em>, Hugging Face collection <code>vllm-sr/decision-30</code>, 2026-10-11.</li>
+  <li>Jev-Omni 多模态决策模型部署教程，CSDN，2026-10-05.</li>
+  <li>Intern-Decision，上海人工智能实验室，2026-09.</li>
+</ol>
+
+</div>
+
+<hr>
+<p class="meta">报告完 · 若需进入实施阶段，建议先精读 Sonata (ICLR 2026) 与 ITT (2502.13842) 的开源实现，再在 JEMM-27B 或 Decision 3.0 d3-flash 上起 MVP。</p>
+
+</div>
+</body>
+</html>

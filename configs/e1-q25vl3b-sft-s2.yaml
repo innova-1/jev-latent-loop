@@ -1,0 +1,18 @@
+# 阶段 2 · E1 经典 JEV 式 LoRA SFT（体制 M：仅 MMMU test 训练）
+run_id: e1-q25vl3b-sft-s2
+group: s2-jev
+model: Qwen2.5-VL-3B-Instruct
+train_data: /ssd/yanjc/Data/awlt/jsonl/train_mmmu_test.jsonl   # 9,511 条；train_exclude 由 configs/exclusions.json 过滤
+prompt_style: fig_letter
+max_img_tokens: 512
+seed: 2
+lora_r: 16
+lora_dropout: 0.05
+lr: 1.0e-4
+warmup: 0.05
+epochs: 2
+batch_size: 1
+grad_accum: 8          # 每卡每步 8 样本；多卡时全局 = 8 x 卡数
+log_every: 5
+save_every: 200
+option_shuffle: true   # 选项置换增强（用户 2026-12-07 确认；所有臂一致）
