@@ -4,6 +4,7 @@
 比较"宽度"（PPLT：K 个 prefill slot）与"深度"（AWLT：隐层回灌 + 视觉门控）两种分配方式。
 
 - 评测集：MMMU validation，900 题（847 多选 + 53 开放）
+- 训练集：MMMU **test** 分片 9,511 条（排除 4 条后实际 9,507），与评测集 id 无交集
 - 底座：Qwen3-VL-2B-Instruct（当前）、Qwen2.5-VL-3B-Instruct（历史对照）
 - 硬件：8×RTX 4090 24 GB，DDP + LoRA
 

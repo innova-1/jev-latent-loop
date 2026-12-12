@@ -4,6 +4,35 @@
 
 **定义**：单次前向；答案位置对 `ĠA…ĠX` 做 CE；LoRA r=16（q/k/v/o + gate/up/down）；不生成、不引控制 token。对 JEV 思路的自实现，**不是官方 JEV 数字**。
 
+## 数据划分
+
+| 用途 | 文件 | 条数 | 来源 | 说明 |
+|---|---|---|---|---|
+| **训练** | `train_mmmu_test.jsonl` | 9,511（实际 9,507） | MMMU **test** 分片 | 30 学科，全部选择题（2–9 选项，4 选项占 70%）；id 前缀 `mmmu-test` |
+| **评测/验证** | `eval_mmmu.jsonl` | 816 | MMMU **validation** 分片 | 29 学科（**缺 Sociology**）；id 前缀 `mmmu-validation`；与训练集 **id 交集为 0** |
+| **测试** | 无独立第三份 | — | — | validation 同时充当验证与最终报告，且**不用于选 checkpoint** |
+
+三点必须写清楚，否则容易误读：
+
+1. **训练集来自 MMMU 的 test 分片，评测集来自 validation 分片**。这不是笔误：MMMU 官方
+   test 的答案不公开，官方报分也用 validation，所以"用 test 训练、用 validation 评测"
+   是这套数据下唯一可行的安排。但汇报时必须说明，避免被理解成"用官方 test 做评测"。
+2. **训练集排除 4 条**：`configs/exclusions.json` 的 `train_exclude` 列出
+   `mmmu-test_Economics_107/130`、`mmmu-test_Psychology_229/287`，
+   训练时在内存里过滤，不改 jsonl，故实际使用 **9,507 条**。
+3. **没有 dev 划分**：`train/train.py` 支持 dev 监控，但配置文件未启用（默认关），
+   因此训练过程没有验证集曲线，最终 checkpoint 固定为最后一步——
+   这是"不用 validation 选模型"协议的直接后果。
+
+**评测集有两套并存，需注意**：
+
+| 评测集 | 条数 | 用途 |
+|---|---|---|
+| `eval_mmmu.jsonl` | 816 多选 | E1 的 MMMU val 数字来自这里（缺 Sociology） |
+| 官方 parquet 全量 | 900（847 多选 + 53 开放） | 基线复现用这套（含 Sociology，及额外 1 条多选） |
+
+两者差 31 条多选（Sociology 30 条 + 1 条构建时被丢掉的题），**跨文档比较数字时必须注明用的是哪套**。
+
 ## 前置检查
 1. `train/train.py --limit 64` profile collate/前向/反向（旧实测 ≈100 s/步，原因未验证）。
 2. 20 步冒烟：loss 下降、显存、`--resume` 可续。
