@@ -33,6 +33,11 @@
 | ScienceQA | 74.07% | 75.80% | +1.73pp |
 | ChartQA | 90.33% | 91.93% | +1.60pp |
 
+E1 的 LoRA 覆盖 36 层语言主干（`q/k/v/o` + `gate/up/down`）与 32 层视觉 MLP
+（`gate/up/down`，视觉注意力冻结），共 3,715 万可训练参数（0.98%）。
+训练曲线在第 1→2 epoch 交界处陡降（第 1195 步，loss 1.05 → 0.89），
+细节与判读见 [`docs/stage2-jev-baseline.md`](docs/stage2-jev-baseline.md)。
+
 复现协议、口径验证与差距归因见 [`docs/repro-mmmu.md`](docs/repro-mmmu.md)。
 
 ## 仓库结构
