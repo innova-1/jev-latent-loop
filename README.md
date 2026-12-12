@@ -35,8 +35,11 @@
 
 E1 的 LoRA 覆盖 36 层语言主干（`q/k/v/o` + `gate/up/down`）与 32 层视觉 MLP
 （`gate/up/down`，视觉注意力冻结），共 3,715 万可训练参数（0.98%）。
-训练曲线在第 1→2 epoch 交界处陡降（第 1195 步，loss 1.05 → 0.89），
-细节与判读见 [`docs/stage2-jev-baseline.md`](docs/stage2-jev-baseline.md)。
+
+训练曲线在第 1→2 epoch 交界（1190 步）陡降：loss 1.20 → 0.84，训练 acc 0.38 → 0.65。
+acc 的跳幅大于 loss，是因为 argmax 是硬阈值而 CE 是软指标；该台阶源于样本重复曝光，
+**不作为泛化证据**——泛化以 MMMU val 的配对提升为准。判读与验证方案见
+[`docs/stage2-jev-baseline.md`](docs/stage2-jev-baseline.md)。
 
 复现协议、口径验证与差距归因见 [`docs/repro-mmmu.md`](docs/repro-mmmu.md)。
 
