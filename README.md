@@ -82,6 +82,7 @@ cd /home/yanjc/MMMU/mmmu && python main_parse_and_eval.py --path <输出目录> 
 
 | 文档 | 作用 |
 |---|---|
+| [`docs/progress.md`](docs/progress.md) | **进度**：已完成 / 进行中 / 下一步 / 待讨论议题（定期更新） |
 | [`docs/repro-mmmu.md`](docs/repro-mmmu.md) | **MMMU 官方口径复现**：协议、口径验证、差距归因 |
 | [`docs/stage1-baseline.md`](docs/stage1-baseline.md) | 阶段 1：评测基线（B1–B6）结果表 |
 | [`docs/stage2-jev-baseline.md`](docs/stage2-jev-baseline.md) | 阶段 2：JEV 式 LoRA SFT 的定义与结果 |
